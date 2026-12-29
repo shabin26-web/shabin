@@ -36,14 +36,24 @@ td button{border:0;background:none;padding:0;font-weight:600;text-align:start;ov
 .tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
 .ready{background:var(--soft);color:var(--accent)}.blocked{background:var(--badbg);color:var(--bad)}.sent{background:#e6e9e8;color:#3e4a45}.skipped{background:var(--warnbg);color:var(--warn)}
 .why{font-size:13px}.why.b{color:var(--bad)}.why.w{color:var(--warn)}
+.mode{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.mode button{border:0;border-radius:0}.mode button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+[hidden]{display:none!important}
+.pics{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.pics img{max-width:min(260px,100%);max-height:220px;border-radius:6px;display:block}
+.thumb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13.5px;overflow-wrap:anywhere}.thumb img{width:36px;height:36px;object-fit:cover;border-radius:4px}.thumb button{padding:2px 8px;font-size:13px}.thumb.bad{color:var(--bad)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:6px;max-width:90vw}#toast:empty{display:none}
 </style>
 </head>
 <body>
-<header><h1>Group Message Desk</h1><span class="mute">Runs on this computer only. Nothing is uploaded.</span><button id="clear">Clear all data</button></header>
+<header><h1>Group Message Desk</h1><div class="mode" role="group" aria-label="Type of message"><button data-m="ann">Announcement</button><button data-m="list">Client messages from Excel</button></div><span class="mute">Runs on this computer only. Nothing is uploaded.</span><button id="clear">Clear all data</button></header>
 <main>
 <div>
-<section><h2>1. Load the list</h2>
+<section id="annbox"><h2>1. Choose the groups</h2>
+ <textarea id="names" rows="7" dir="auto" aria-label="Group names" placeholder="Type or paste group names, one per line"></textarea>
+ <p class="mute" id="nnote"></p>
+ <div class="row"><select id="gl" aria-label="Saved group lists"></select><button id="glsave">Save group list</button><button id="gldel">Delete group list</button></div>
+</section>
+<section id="listbox"><h2>1. Load the list</h2>
  <div class="row"><label class="file">Open Excel or CSV<input type="file" id="file" accept=".xlsx,.xlsm,.csv"></label><button id="sample">Load sample</button><select id="sheet" aria-label="Sheet" hidden></select></div>
  <textarea id="paste" rows="2" aria-label="Paste cells from Excel" placeholder="Or copy the cells in Excel, headers included, and paste here"></textarea>
  <p class="mute" id="src">No list loaded. The first row must hold the column headings.</p>
@@ -53,18 +63,20 @@ td button{border:0;background:none;padding:0;font-weight:600;text-align:start;ov
  <div class="row"><select id="tpl" aria-label="Saved formats"></select><button id="save">Save format</button><button id="del">Delete format</button></div>
  <div class="row" style="margin-top:12px"><button data-w="*" title="Bold"><b>B</b></button><button data-w="_" title="Italic"><i>I</i></button><button data-w="~" title="Strikethrough"><s>S</s></button><button data-w="```" title="Fixed width"><code>Mono</code></button></div>
  <textarea id="msg" rows="12" dir="auto" aria-label="Message format"></textarea>
+ <div class="row" style="margin-top:12px"><label class="file">Add pictures<input type="file" id="pic" accept="image/jpeg,image/png" multiple></label><span class="mute">Or paste a picture into the message. The text becomes the caption.</span></div><div class="row" id="thumbs"></div>
  <p class="mute" id="chipnote">Load a list to insert its columns.</p><div class="row" id="chips"></div>
 </section>
 </div>
 <div>
 <section><h2>3. Check and send</h2>
  <div class="tie" id="tie"></div><p class="mute" id="tietext" role="status"></p>
- <div class="chat"><div class="mute" id="pos">Preview</div><div class="to" id="to" dir="auto">No message to show yet</div><div class="bubble" id="bub" dir="auto"></div></div>
- <div class="row"><button id="prev" aria-label="Previous">Previous</button><button id="next">Next</button><button id="cg">Copy group name</button><button id="cm" class="main">Copy message</button><button id="sent">Mark sent</button><button id="skip">Skip</button></div>
- <div class="list"><table><thead><tr><th>Row</th><th>Group</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+ <div class="chat"><div class="mute" id="pos">Preview</div><div class="to" id="to" dir="auto">No message to show yet</div><div class="pics" id="bpics"></div><div class="bubble" id="bub" dir="auto"></div></div>
+ <div class="row"><button id="prev" aria-label="Previous">Previous</button><button id="next">Next</button><button id="cg">Copy group name</button><button id="cm" class="main">Copy message</button><button id="sent">Mark sent</button><button id="skip">Leave out</button></div>
+ <div class="row"><button id="again">Clear sent marks</button></div>
+ <div class="list"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Include all"></th><th>Row</th><th>Group</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 <section><h2>Send faster with the Windows helper</h2>
- <p class="mute" style="margin-top:0">Save the ready messages to a file and open it in WhatsAppHelper.ahk. It opens each group and pastes the message. You check it, then press F9 to send.</p>
+ <p class="mute" style="margin-top:0">Save the ready messages to a file and open it in WhatsAppHelper.ahk. It opens each group and pastes the pictures and message. You check it, then press F9 to send.</p>
  <div class="row"><button id="exp" class="main">Save send file</button><label class="file">Read helper log<input type="file" id="log" accept=".tsv,.log,.txt"></label></div>
 </section>
 </div>
@@ -75,6 +87,7 @@ td button{border:0;background:none;padding:0;font-weight:600;text-align:start;ov
 "use strict";
 const $=i=>document.getElementById(i), KEY="group-message-desk";
 const DEF={
+ "Announcement":"*ANNOUNCEMENT*\n\nWrite your message here.\n\nRegards,\n_Accounts team_",
  "VAT return reminder":"Dear *{Client}* team,\n\nThis is a reminder that the *VAT return for {Period}* is due on *{Due date}*.\n\nVAT payable per our working: *SAR {Amount}*\nPlease confirm the figure and arrange payment before the due date.\n\nRegards,\n_{Prepared by}_",
  "Document request":"Dear *{Client}* team,\n\nTo complete the *{Period}* file, please share:\n- Bank statements\n- Sales and purchase invoices\n- Payroll summary\n\nKindly send them by *{Due date}*.\n\nRegards,\n_{Prepared by}_",
  "Message column as is":"{Message}"};
@@ -86,6 +99,10 @@ const SAMPLE=[["Group","Client","Period","Amount","Due date","Prepared by"],
 ["","Sample Foods Co","Q4 2026","3,120.00","31/01/2027","Accounts team"]];
 let st={head:[],rows:[],g:0,msg:DEF["VAT return reminder"],tpls:{...DEF},src:"",cur:0}, wb=null, wbName="";
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.rows)st=s}catch(e){}
+const blank=m=>({head:m==="ann"?["Group"]:[],rows:[],g:0,msg:m==="ann"?DEF["Announcement"]:DEF["VAT return reminder"],src:"",cur:0,pics:[]}), PART=["head","rows","g","msg","src","cur","pics"];
+st.pics=st.pics||[];st.lists=st.lists||{};
+if(!st.mode){st.tpls={"Announcement":DEF["Announcement"],...st.tpls};if(st.rows.length){st.mode="list";st.alt=blank("ann")}else{st.mode="ann";st.alt=blank("list");Object.assign(st,blank("ann"))}}
+const mem={}; // picture data by id; kept in memory only
 let saveWarned=false;
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){if(!saveWarned){saveWarned=true;toast("The browser could not save this list. Sent marks will be lost if you close the page.")}}};
 let tt;const toast=m=>{$("toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("toast").textContent="",4500)};
@@ -118,7 +135,9 @@ function build(r){
  const map={};st.head.forEach((h,i)=>map[norm(h)]=r.c[i]);
  const text=st.msg.replace(/\{([^{}\n]+)\}/g,(m,k)=>{const v=map[norm(k)];
   if(v===undefined){why.push("No column named "+k.trim());return m}if(v===""){why.push(k.trim()+" is blank");return m}return v}).trim();
- if(!text)why.push("Message is empty");
+ const lost=st.pics.filter(p=>!mem[p.id]);if(lost.length)why.push("Add the picture again: "+lost.map(p=>p.name).join(", "));
+ if(!text&&!st.pics.length)why.push("Message is empty");
+ if(text===DEF["Announcement"])why.push("Write your announcement in step 2");
  if(/#{4,}|#(REF|N\/A|VALUE|DIV\/0|NAME|NUM|NULL)[!?]?/.test(text))why.push("Message contains an Excel error");
  return{group,text,why:[...new Set(why)]}}
 function items(){
@@ -134,24 +153,32 @@ function wa(t){const code=[];
 let list=[];
 function draw(){
  list=items();persist();
+ const ann=st.mode==="ann";$("annbox").hidden=!ann;$("listbox").hidden=ann;document.querySelectorAll("[data-m]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===st.mode));
+ if(ann&&document.activeElement!==$("names"))$("names").value=st.rows.map(r=>r.c[0]).join("\n");
+ $("nnote").textContent=`${st.rows.length} group${st.rows.length===1?"":"s"}. Names must match WhatsApp exactly. Repeated names are used once.`;
+ const names=st.rows.map(r=>r.c[0]).join("\n"),cur=Object.keys(st.lists).find(k=>st.lists[k].join("\n")===names);
+ $("gl").innerHTML=(cur?"":'<option value="">Saved group lists</option>')+Object.keys(st.lists).map(k=>`<option${k===cur?" selected":""}>${esc(k)}</option>`).join("");$("gldel").disabled=!cur;$("glsave").disabled=!ann||!st.rows.length;
+ $("thumbs").innerHTML=st.pics.map((p,i)=>`<div class="thumb${mem[p.id]?"":" bad"}">${mem[p.id]?`<img src="${mem[p.id]}" alt="">`:""}${esc(p.name)}${mem[p.id]?"":" (add again)"}<button data-i="${i}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("");
  $("grow").hidden=!st.head.length;
  $("gcol").innerHTML=st.head.map((h,i)=>`<option value="${i}"${i===st.g?" selected":""}>${esc(h)}</option>`).join("");
  $("src").textContent=st.rows.length?`${st.src}: ${st.rows.length} rows, ${st.head.length} columns.`:"No list loaded. The first row must hold the column headings.";
  if($("msg").value!==st.msg)$("msg").value=st.msg;
- $("chipnote").textContent=st.head.length?"Click a column to insert its value:":"Load a list to insert its columns.";
+ $("chipnote").hidden=$("chips").hidden=ann;$("chipnote").textContent=st.head.length?"Click a column to insert its value:":"Load a list to insert its columns.";
  $("chips").innerHTML=st.head.map((h,i)=>`<button class="chip" data-i="${i}">${esc(h)}</button>`).join("");
  const now=Object.keys(st.tpls).find(k=>st.tpls[k]===st.msg);
  $("tpl").innerHTML=(now?"":'<option value="">Unsaved format</option>')+Object.keys(st.tpls).map(k=>`<option${k===now?" selected":""}>${esc(k)}</option>`).join("");$("del").disabled=!now;
  const c={ready:0,blocked:0,sent:0,skipped:0};list.forEach(b=>c[b.status]++);
- $("tie").innerHTML=[["Loaded",st.rows.length],["Ready",c.ready],["Blocked",c.blocked],["Sent",c.sent],["Skipped",c.skipped]].map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("");
+ $("tie").innerHTML=[["Loaded",st.rows.length],["Ready",c.ready],["Blocked",c.blocked],["Sent",c.sent],["Left out",c.skipped]].map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("");
  const diff=st.rows.length-c.ready-c.blocked-c.sent-c.skipped;
- $("tietext").textContent=st.rows.length?`${c.ready} ready + ${c.blocked} blocked + ${c.sent} sent + ${c.skipped} skipped = ${st.rows.length-diff}. Difference to rows loaded: ${diff}.`:"";
- $("rows").innerHTML=list.map((b,i)=>`<tr class="${i===st.cur?"on":""}"><td>${b.r.n}</td><td><button data-i="${i}" dir="auto">${esc(b.group)||"(blank)"}</button>${b.why.length?`<div class="why b">${esc(b.why.join(". "))}</div>`:""}${b.dup?'<div class="why w">This group is in the list more than once</div>':""}</td><td><span class="tag ${b.status}">${b.status[0].toUpperCase()+b.status.slice(1)}</span></td></tr>`).join("");
+ $("tietext").textContent=st.rows.length?`${c.ready} ready + ${c.blocked} blocked + ${c.sent} sent + ${c.skipped} left out = ${st.rows.length-diff}. Difference to rows loaded: ${diff}.`:"";
+ $("rows").innerHTML=list.map((b,i)=>`<tr class="${i===st.cur?"on":""}"><td><input type="checkbox" data-i="${i}" aria-label="Include ${esc(b.group)}"${b.r.s==="skipped"?"":" checked"}${b.r.s==="sent"?" disabled":""}></td><td>${b.r.n}</td><td><button data-i="${i}" dir="auto">${esc(b.group)||"(blank)"}</button>${b.why.length?`<div class="why b">${esc(b.why.join(". "))}</div>`:""}${b.dup?'<div class="why w">This group is in the list more than once</div>':""}</td><td><span class="tag ${b.status}">${b.status==="skipped"?"Left out":b.status[0].toUpperCase()+b.status.slice(1)}</span></td></tr>`).join("");
  const b=list[st.cur];
  $("pos").textContent=b?`Message ${st.cur+1} of ${list.length}`:"Preview";$("to").textContent=b?b.group||"(blank group name)":"No message to show yet";$("bub").innerHTML=b?wa(b.text):"";
+ $("bpics").innerHTML=b?st.pics.filter(p=>mem[p.id]).map(p=>`<img src="${mem[p.id]}" alt="${esc(p.name)}">`).join(""):"";
+ $("all").checked=c.skipped===0&&!!list.length;$("again").disabled=!c.sent;
  const ok=b&&b.status==="ready";$("cg").disabled=$("cm").disabled=!ok;
  $("sent").disabled=!b||b.status==="blocked";$("skip").disabled=!b||b.status==="sent";
- $("sent").textContent=b&&b.r.s==="sent"?"Undo sent":"Mark sent";$("skip").textContent=b&&b.r.s==="skipped"?"Undo skip":"Skip";
+ $("sent").textContent=b&&b.r.s==="sent"?"Undo sent":"Mark sent";$("skip").textContent=b&&b.r.s==="skipped"?"Include":"Leave out";
  $("prev").disabled=!b||st.cur===0;$("next").disabled=!b||st.cur>=list.length-1;$("exp").disabled=!c.ready;$("exp").textContent=c.ready?`Save send file (${c.ready})`:"Save send file"}
 
 async function copy(t,m){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}toast(ok?m:"Copy failed. Select the text in the preview and copy it.")}
@@ -181,12 +208,32 @@ $("prev").onclick=()=>{st.cur--;draw()};$("next").onclick=()=>{st.cur++;draw()};
 $("cg").onclick=()=>copy(list[st.cur].group,"Group name copied");$("cm").onclick=()=>copy(list[st.cur].text,"Message copied");
 $("sent").onclick=()=>mark("sent");$("skip").onclick=()=>mark("skipped");
 $("exp").onclick=()=>{const q=s=>s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
- const a=list.filter(b=>b.status==="ready"),t=["#WAQ1\t"+a.length,...a.map(b=>[b.r.id,q(b.group),q(b.text)].join("\t"))].join("\n")+"\n";
+ const a=list.filter(b=>b.status==="ready"),t=["#WAQ2\t"+a.length+"\t"+st.pics.length,...st.pics.map((p,i)=>"#FILE\t"+(i+1)+(mem[p.id].startsWith("data:image/png")?".png":".jpg")+"\t"+mem[p.id].split(",")[1]),...a.map(b=>[b.r.id,q(b.group),q(b.text)].join("\t"))].join("\n")+"\n";
  const l=document.createElement("a"),d=new Date(),p=n=>String(n).padStart(2,"0");l.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));
  l.download=`send-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.tsv`;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000);toast(`${a.length} messages saved to your Downloads folder`)};
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m===st.mode)return;const now={};PART.forEach(k=>now[k]=st[k]);Object.assign(st,st.alt);st.alt=now;st.mode=m;$("sheet").hidden=true;draw()});
+function setNames(a){const old={};st.rows.forEach(r=>old[norm(r.c[0])]=r);const seen={},stamp=Date.now().toString(36),rows=[];
+ a.forEach((x,i)=>{const n=x.replace(/\t/g," ").trim(),k=norm(n);if(!k||seen[k])return;seen[k]=1;const o=old[k];rows.push({id:o?o.id:stamp+"-"+i,n:rows.length+1,c:[n],s:o?o.s:""})});
+ st.rows=rows;st.cur=Math.min(st.cur,Math.max(0,rows.length-1));draw()}
+$("names").oninput=e=>setNames(e.target.value.split(/\r?\n/));$("names").onblur=()=>setTimeout(draw,150);
+$("glsave").onclick=()=>{const n=(prompt("Name for this group list")||"").trim();if(!n||st.lists[n]&&!confirm(`Replace the group list "${n}"?`))return;st.lists[n]=st.rows.map(r=>r.c[0]);draw();toast("Group list saved")};
+$("gldel").onclick=()=>{const n=$("gl").value;if(n&&confirm(`Delete the group list "${n}"?`)){delete st.lists[n];draw()}};
+$("gl").onchange=e=>{const l=st.lists[e.target.value];if(l&&(!st.rows.length||confirm("Replace the current groups with this list?")))setNames(l);else draw()};
+async function addPics(files){for(const f of files){
+  if(!/^image\/(png|jpeg)$/.test(f.type)){toast(f.name+" was not added. Use a JPG or PNG picture.");continue}
+  if(st.pics.length>=5&&!st.pics.some(p=>p.name===f.name&&!mem[p.id])){toast("You can add up to 5 pictures");break}
+  if(f.size>10485760){toast(f.name+" was not added. Pictures must be under 10 MB.");continue}
+  const d=await new Promise((y,n)=>{const r=new FileReader();r.onload=()=>y(r.result);r.onerror=n;r.readAsDataURL(f)}),lost=st.pics.find(p=>p.name===f.name&&!mem[p.id]),id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+  mem[id]=d;if(lost)lost.id=id;else st.pics.push({id,name:f.name||"Picture"})}draw()}
+$("pic").onchange=e=>{const f=[...e.target.files];e.target.value="";addPics(f)};
+$("msg").addEventListener("paste",e=>{const f=[...e.clipboardData.files].filter(f=>f.type.startsWith("image/"));if(f.length&&!e.clipboardData.getData("text/plain")){e.preventDefault();addPics(f)}});
+$("thumbs").onclick=e=>{const b=e.target.closest("button");if(b){delete mem[st.pics[b.dataset.i].id];st.pics.splice(b.dataset.i,1);draw()}};
+$("rows").onchange=e=>{const r=st.rows[e.target.dataset.i];if(r){r.s=e.target.checked?"":"skipped";draw()}};
+$("all").onchange=e=>{const on=e.target.checked;st.rows.forEach(r=>{if(r.s!=="sent")r.s=on?"":"skipped"});draw()};
+$("again").onclick=()=>{if(!confirm("Clear all sent marks, so these groups can be sent to again?"))return;const t=Date.now().toString(36);st.rows.forEach((r,i)=>{if(r.s==="sent"){r.s="";r.id=t+"-"+i}});st.cur=0;draw()};
 $("log").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let n=0;
  (await f.text()).split(/\r?\n/).forEach(l=>{const[,id,s]=l.split("\t"),r=st.rows.find(r=>r.id===id);if(r&&(s==="sent"||s==="skipped")){r.s=s;n++}});draw();toast(n?`${n} results read from the log`:"No row in this log matches the current list")};
-$("clear").onclick=()=>{if(confirm("Remove the list, sent marks and saved formats from this browser?")){localStorage.removeItem(KEY);location.reload()}};
+$("clear").onclick=()=>{if(confirm("Remove the lists, sent marks and saved formats from this browser?")){localStorage.removeItem(KEY);location.reload()}};
 draw();
 </script>
 </body></html>
