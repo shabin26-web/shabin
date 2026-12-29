@@ -18,7 +18,7 @@ WAIT_PICTURE := 2500     ; for the picture preview to open
 WAIT_SEND   := 900       ; after sending, before the next group
 ; ---------------------------------------------------------------------------
 
-nextAt := 0, auto := false, skipNow := false, lastName := ""
+nextAt := 0, auto := false, skipNow := false, lastName := "", itemsRead := 0, readError := ""
 pics := [], retry := false
 queue := [], pos := 0, pasted := false, busy := false, logPath := ""
 
@@ -223,24 +223,75 @@ FindWhatsApp() {
     return 0
 }
 
-; Name of the box that has the cursor, as WhatsApp gives it to screen readers.
-; In an open chat this normally includes the chat name.
-FocusedName() {
-    static uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
-    el := 0, text := ""
+; Reads the text in the chat header, at the top of the WhatsApp window,
+; through Windows UI Automation (the same way a screen reader does).
+; The search box and the search results are lower down, so they are not counted.
+HeaderTexts(hwnd) {
+    global itemsRead, readError
+    static uia := 0, cond := 0, cache := 0
+    found := [], seen := Map(), itemsRead := 0, readError := ""
     try {
-        ComCall(8, uia, "ptr*", &el)
-        if el {
-            ComCall(23, el, "ptr*", &b := 0)
-            if b {
-                text := StrGet(b, "UTF-16")
-                DllCall("oleaut32\SysFreeString", "ptr", b)
-            }
+        if !cache {
+            uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+            ComCall(21, uia, "ptr*", &cond)                 ; every element
+            ComCall(20, uia, "ptr*", &request := 0)         ; read these in one go:
+            for id in [30005, 30001, 30022]                 ; name, position, off screen
+                ComCall(3, request, "int", id)
+            cache := request
         }
+    } catch as e {
+        readError := e.Message
+        return found
     }
-    if el
-        ObjRelease(el)
-    return text
+    WinGetPos(, &top, , , hwnd)
+    unit := DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96
+    if !unit
+        unit := 1
+    roots := [hwnd]
+    try {
+        for child in WinGetControlsHwnd(hwnd)   ; WhatsApp draws its page in an inner window
+            if DllCall("IsWindowVisible", "ptr", child)
+                roots.Push(child)
+    }
+    for root in roots {
+        el := 0, list := 0
+        try {
+            ComCall(6, uia, "ptr", root, "ptr*", &el)
+            ComCall(8, el, "int", 7, "ptr", cond, "ptr", cache, "ptr*", &list)
+            count := 0
+            if list
+                ComCall(3, list, "int*", &count)
+            itemsRead += count
+            loop count {
+                item := 0
+                ComCall(4, list, "int", A_Index - 1, "ptr*", &item)
+                try {
+                    box := Buffer(16, 0)
+                    ComCall(75, item, "ptr", box)
+                    y1 := NumGet(box, 4, "int"), y2 := NumGet(box, 12, "int")
+                    hidden := 0
+                    try ComCall(70, item, "int*", &hidden)
+                    middle := (y1 + y2) / 2 - top
+                    if !hidden && y2 > y1 && y2 - y1 < 80 * unit && middle > 25 * unit && middle < 88 * unit {
+                        ComCall(55, item, "ptr*", &b := 0)
+                        if b {
+                            text := Trim(StrGet(b, "UTF-16"))
+                            DllCall("oleaut32\SysFreeString", "ptr", b)
+                            if text != "" && !seen.Has(text)
+                                seen[text] := true, found.Push(text)
+                        }
+                    }
+                }
+                ObjRelease(item)
+            }
+        } catch as e
+            readError := e.Message
+        if list
+            ObjRelease(list)
+        if el
+            ObjRelease(el)
+    }
+    return found
 }
 
 Plain(s) {
@@ -248,15 +299,23 @@ Plain(s) {
     return StrLower(Trim(RegExReplace(s, "\s+", " ")))
 }
 
-ChatMatches(group) {
+ChatMatches(hwnd, group) {
     global lastName
-    loop 8 {
-        lastName := FocusedName()
-        ; the name must stand alone, so "Group A" does not pass for "Group AB"
-        if RegExMatch(Plain(lastName), "(*UCP)(?<!\w)\Q" StrReplace(Plain(group), "\E", "") "\E(?!\w)")
-            return true
+    ; the name must stand alone, so "Group A" does not pass for "Group AB"
+    want := "(*UCP)(?<!\w)\Q" StrReplace(Plain(group), "\E", "") "\E(?!\w)"
+    ends := A_TickCount + 8000   ; WhatsApp can take a few seconds to answer the first time
+    loop {
+        lastName := ""
+        for text in HeaderTexts(hwnd) {
+            if RegExMatch(Plain(text), want)
+                return true
+            if StrLen(lastName) < 60
+                lastName .= (lastName = "" ? "" : " | ") text
+        }
         Sleep(250)
-    }
+    } until A_TickCount > ends || !auto
+    if lastName = ""
+        lastName := "(nothing, " itemsRead " items read" (readError = "" ? "" : ", " readError) ")"
     return false
 }
 
@@ -398,8 +457,8 @@ OpenAndPaste(item) {
         return Lost()
     Send("{Enter}")
     Sleep(WAIT_CHAT)
-    if auto && chkName.Value && !ChatMatches(item.group) {
-        Say("Paused, nothing pasted. Expected: " item.group "`nWhatsApp shows: " (lastName = "" ? "(no name)" : SubStr(lastName, 1, 70)) "`nF7 retry, F10 skip.")
+    if auto && chkName.Value && !ChatMatches(hwnd, item.group) {
+        Say("Paused, nothing pasted. Expected: " item.group "`nWhatsApp shows: " SubStr(StrReplace(lastName, "`n", " "), 1, 90) "`nF7 retry, F10 skip.")
         return false
     }
     if pics.Length {

@@ -29,9 +29,9 @@ Pictures are not kept when the page is closed or refreshed. The app blocks sendi
 
 If you stop part way, open the same send file again. Groups already sent or skipped are left out.
 
-**Search keyword:** add a column named `Search keyword` to search WhatsApp with a short word instead of the full group name. Keep the full name in `Group`. The app blocks a keyword that also matches another group in your list, but it cannot see groups outside the list.
+**Search keyword:** add a column named `Search keyword` to search WhatsApp with a short word instead of the full group name. Keep the group name in `Group`, as shown at the top of the chat. The code before it, such as `C001-`, can be left out. The app blocks a keyword that also matches another group in your list, but it cannot see groups outside the list.
 
-**Name check:** when sending the whole list, the helper reads the open chat's name from WhatsApp and stops, with nothing pasted, if it does not match `Group`. If it stops on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
+**Name check:** when sending the whole list, the helper reads the open chat's name from the top of the WhatsApp window and stops, with nothing pasted, if it does not match `Group`. If it stops on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
 
 **Delay:** each message shows for 2 to 3 seconds before it is sent, or before F9 unlocks when going one by one. Change it in the helper window.
 
