@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Group Message Desk</title>
+<style>
+:root{--ink:#17211d;--mute:#5c6a64;--line:#d9dfdc;--bg:#f3f5f4;--card:#fff;--accent:#0b6b50;--accent-ink:#fff;--soft:#e4f0eb;--bad:#a32a1c;--badbg:#fbe9e6;--warn:#7a5200;--warnbg:#fdf2d8;--chat:#ece5dc;--bubble:#dcf6cf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Tahoma,Arial,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:19px;margin:0;margin-right:auto}h2{font-size:16px;margin:0 0 10px}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;padding:20px 24px;max-width:1440px;margin:auto;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:14px}header{padding:12px 14px}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:20px}
+button,.file{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:7px 13px;cursor:pointer;display:inline-block}
+button:hover,.file:hover{border-color:var(--accent)}button.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible,.file:focus-within{outline:3px solid #58a98e;outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row+*{margin-top:12px}
+textarea,select,input[type=text]{font:inherit;color:inherit;width:100%;border:1px solid #aab5b0;border-radius:6px;padding:9px;background:#fff}
+select{width:auto;max-width:100%}
+.mute{color:var(--mute);font-size:13.5px}label{font-weight:600}
+.chip{padding:3px 9px;font-weight:400;font-size:13.5px;background:var(--soft);border-color:transparent}
+.tie{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);border-radius:6px;text-align:center;font-variant-numeric:tabular-nums}
+.tie div{padding:8px 4px;font-size:13px;color:var(--mute)}.tie div+div{border-left:1px solid var(--line)}.tie b{display:block;font-size:20px;color:var(--ink)}
+.chat{background:var(--chat);border-radius:8px;padding:14px;margin:12px 0}
+.to{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.bubble{background:var(--bubble);border-radius:8px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:52ch;width:fit-content;margin-left:auto;margin-top:10px}
+.bubble code{font-family:Consolas,monospace}.bubble:empty{display:none}
+.list{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:#f3f5f4;text-align:left;font-size:13px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr.on td{background:var(--soft)}
+td button{border:0;background:none;padding:0;font-weight:600;text-align:start;overflow-wrap:anywhere}td button:hover{text-decoration:underline}
+.tag{font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.ready{background:var(--soft);color:var(--accent)}.blocked{background:var(--badbg);color:var(--bad)}.sent{background:#e6e9e8;color:#3e4a45}.skipped{background:var(--warnbg);color:var(--warn)}
+.why{font-size:13px}.why.b{color:var(--bad)}.why.w{color:var(--warn)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:6px;max-width:90vw}#toast:empty{display:none}
+</style>
+</head>
+<body>
+<header><h1>Group Message Desk</h1><span class="mute">Runs on this computer only. Nothing is uploaded.</span><button id="clear">Clear all data</button></header>
+<main>
+<div>
+<section><h2>1. Load the list</h2>
+ <div class="row"><label class="file">Open Excel or CSV<input type="file" id="file" accept=".xlsx,.xlsm,.csv"></label><button id="sample">Load sample</button><select id="sheet" aria-label="Sheet" hidden></select></div>
+ <textarea id="paste" rows="2" aria-label="Paste cells from Excel" placeholder="Or copy the cells in Excel, headers included, and paste here"></textarea>
+ <p class="mute" id="src">No list loaded. The first row must hold the column headings.</p>
+ <div class="row" id="grow" hidden><label for="gcol">WhatsApp group name is in</label><select id="gcol"></select></div>
+</section>
+<section><h2>2. Write the message</h2>
+ <div class="row"><select id="tpl" aria-label="Saved formats"></select><button id="save">Save format</button><button id="del">Delete format</button></div>
+ <div class="row" style="margin-top:12px"><button data-w="*" title="Bold"><b>B</b></button><button data-w="_" title="Italic"><i>I</i></button><button data-w="~" title="Strikethrough"><s>S</s></button><button data-w="```" title="Fixed width"><code>Mono</code></button></div>
+ <textarea id="msg" rows="12" dir="auto" aria-label="Message format"></textarea>
+ <p class="mute" id="chipnote">Load a list to insert its columns.</p><div class="row" id="chips"></div>
+</section>
+</div>
+<div>
+<section><h2>3. Check and send</h2>
+ <div class="tie" id="tie"></div><p class="mute" id="tietext" role="status"></p>
+ <div class="chat"><div class="mute" id="pos">Preview</div><div class="to" id="to" dir="auto">No message to show yet</div><div class="bubble" id="bub" dir="auto"></div></div>
+ <div class="row"><button id="prev" aria-label="Previous">Previous</button><button id="next">Next</button><button id="cg">Copy group name</button><button id="cm" class="main">Copy message</button><button id="sent">Mark sent</button><button id="skip">Skip</button></div>
+ <div class="list"><table><thead><tr><th>Row</th><th>Group</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section><h2>Send faster with the Windows helper</h2>
+ <p class="mute" style="margin-top:0">Save the ready messages to a file and open it in WhatsAppHelper.ahk. It opens each group and pastes the message. You check it, then press F9 to send.</p>
+ <div class="row"><button id="exp" class="main">Save send file</button><label class="file">Read helper log<input type="file" id="log" accept=".tsv,.log,.txt"></label></div>
+</section>
+</div>
+</main>
+<div id="toast" role="status"></div>
+<script>/*XLSX_LIB*/</script>
+<script>
+"use strict";
+const $=i=>document.getElementById(i), KEY="group-message-desk";
+const DEF={
+ "VAT return reminder":"Dear *{Client}* team,\n\nThis is a reminder that the *VAT return for {Period}* is due on *{Due date}*.\n\nVAT payable per our working: *SAR {Amount}*\nPlease confirm the figure and arrange payment before the due date.\n\nRegards,\n_{Prepared by}_",
+ "Document request":"Dear *{Client}* team,\n\nTo complete the *{Period}* file, please share:\n- Bank statements\n- Sales and purchase invoices\n- Payroll summary\n\nKindly send them by *{Due date}*.\n\nRegards,\n_{Prepared by}_",
+ "Message column as is":"{Message}"};
+const SAMPLE=[["Group","Client","Period","Amount","Due date","Prepared by"],
+["Test Group A","Sample Trading Co","Q4 2026","12,450.00","31/01/2027","Accounts team"],
+["Test Group B","Sample Contracting Est","Q4 2026","8,312.75","31/01/2027","Accounts team"],
+["Test Group C","شركة المثال للخدمات","Q4 2026","","31/01/2027","Accounts team"],
+["Test Group D","Sample Logistics LLC","Q4 2026","27,908.10","31/01/2027","Accounts team"],
+["","Sample Foods Co","Q4 2026","3,120.00","31/01/2027","Accounts team"]];
+let st={head:[],rows:[],g:0,msg:DEF["VAT return reminder"],tpls:{...DEF},src:"",cur:0}, wb=null, wbName="";
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.rows)st=s}catch(e){}
+let saveWarned=false;
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){if(!saveWarned){saveWarned=true;toast("The browser could not save this list. Sent marks will be lost if you close the page.")}}};
+let tt;const toast=m=>{$("toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("toast").textContent="",4500)};
+const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g," ");
+
+function delimited(t,d){ // handles quoted cells with line breaks, as Excel copies them
+ const out=[];let r=[],c="",q=false;
+ for(let i=0;i<t.length;i++){const x=t[i];
+  if(q){if(x=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=x}
+  else if(x=='"'&&c==="")q=true;
+  else if(x===d){r.push(c);c=""}
+  else if(x=="\n"||x=="\r"){if(x=="\r"&&t[i+1]=="\n")i++;r.push(c);out.push(r);r=[];c=""}
+  else c+=x}
+ if(c!==""||r.length){r.push(c);out.push(r)}return out}
+
+function load(grid,src){
+ grid=grid.map((r,i)=>({n:i+1,c:Array.from(r,v=>String(v??"").replace(/\r\n?/g,"\n").trim())})).filter(r=>r.c.some(Boolean));
+ if(grid.length<2){toast("Nothing loaded. The list needs a heading row and at least one row below it.");return}
+ const width=Math.max(...grid.map(r=>r.c.length)),seen={};
+ const head=Array.from({length:width},(_,i)=>{let h=(grid[0].c[i]||"").replace(/[{}\n]/g," ").trim()||"Column "+(i+1),k=norm(h);if(seen[k]){h+=" "+(++seen[k]);seen[norm(h)]=1}else seen[k]=1;return h});
+ if(st.rows.some(r=>r.s==="sent")&&!confirm("Replace the current list? Its sent marks will be removed."))return;
+ const stamp=Date.now().toString(36);
+ st.rows=grid.slice(1).map(r=>({id:stamp+"-"+r.n,n:r.n,c:head.map((_,i)=>r.c[i]||""),s:""}));
+ st.head=head;st.src=src;st.cur=0;
+ const g=head.findIndex(h=>/group|chat|قروب|مجموعة/i.test(h));st.g=g<0?0:g;
+ draw()}
+
+function build(r){
+ const why=[],group=r.c[st.g]||"";if(!group)why.push("Group name is blank");
+ const map={};st.head.forEach((h,i)=>map[norm(h)]=r.c[i]);
+ const text=st.msg.replace(/\{([^{}\n]+)\}/g,(m,k)=>{const v=map[norm(k)];
+  if(v===undefined){why.push("No column named "+k.trim());return m}if(v===""){why.push(k.trim()+" is blank");return m}return v}).trim();
+ if(!text)why.push("Message is empty");
+ if(/#{4,}|#(REF|N\/A|VALUE|DIV\/0|NAME|NUM|NULL)[!?]?/.test(text))why.push("Message contains an Excel error");
+ return{group,text,why:[...new Set(why)]}}
+function items(){
+ const cnt={};const a=st.rows.map(r=>{const b=build(r);b.r=r;const k=norm(b.group);if(k)cnt[k]=(cnt[k]||0)+1;return b});
+ a.forEach(b=>{b.dup=cnt[norm(b.group)]>1;b.status=r2(b)});return a}
+const r2=b=>b.r.s||(b.why.length?"blocked":"ready");
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function wa(t){const code=[];
+ t=esc(t).replace(/```([\s\S]+?)```/g,(m,c)=>{code.push(c);return"\u0001"+(code.length-1)+"\u0001"});
+ for(const[c,tag]of[["\\*","b"],["_","i"],["~","s"]])t=t.replace(new RegExp("(^|[^\\p{L}\\p{N}"+c+"])"+c+"(?=\\S)([^\\n"+c+"]*?\\S)"+c+"(?![\\p{L}\\p{N}])","gmu"),"$1<"+tag+">$2</"+tag+">");
+ return t.replace(/^[-*] /gm,"• ").replace(/\u0001(\d+)\u0001/g,(m,i)=>"<code>"+code[i]+"</code>")}
+
+let list=[];
+function draw(){
+ list=items();persist();
+ $("grow").hidden=!st.head.length;
+ $("gcol").innerHTML=st.head.map((h,i)=>`<option value="${i}"${i===st.g?" selected":""}>${esc(h)}</option>`).join("");
+ $("src").textContent=st.rows.length?`${st.src}: ${st.rows.length} rows, ${st.head.length} columns.`:"No list loaded. The first row must hold the column headings.";
+ if($("msg").value!==st.msg)$("msg").value=st.msg;
+ $("chipnote").textContent=st.head.length?"Click a column to insert its value:":"Load a list to insert its columns.";
+ $("chips").innerHTML=st.head.map((h,i)=>`<button class="chip" data-i="${i}">${esc(h)}</button>`).join("");
+ const now=Object.keys(st.tpls).find(k=>st.tpls[k]===st.msg);
+ $("tpl").innerHTML=(now?"":'<option value="">Unsaved format</option>')+Object.keys(st.tpls).map(k=>`<option${k===now?" selected":""}>${esc(k)}</option>`).join("");$("del").disabled=!now;
+ const c={ready:0,blocked:0,sent:0,skipped:0};list.forEach(b=>c[b.status]++);
+ $("tie").innerHTML=[["Loaded",st.rows.length],["Ready",c.ready],["Blocked",c.blocked],["Sent",c.sent],["Skipped",c.skipped]].map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("");
+ const diff=st.rows.length-c.ready-c.blocked-c.sent-c.skipped;
+ $("tietext").textContent=st.rows.length?`${c.ready} ready + ${c.blocked} blocked + ${c.sent} sent + ${c.skipped} skipped = ${st.rows.length-diff}. Difference to rows loaded: ${diff}.`:"";
+ $("rows").innerHTML=list.map((b,i)=>`<tr class="${i===st.cur?"on":""}"><td>${b.r.n}</td><td><button data-i="${i}" dir="auto">${esc(b.group)||"(blank)"}</button>${b.why.length?`<div class="why b">${esc(b.why.join(". "))}</div>`:""}${b.dup?'<div class="why w">This group is in the list more than once</div>':""}</td><td><span class="tag ${b.status}">${b.status[0].toUpperCase()+b.status.slice(1)}</span></td></tr>`).join("");
+ const b=list[st.cur];
+ $("pos").textContent=b?`Message ${st.cur+1} of ${list.length}`:"Preview";$("to").textContent=b?b.group||"(blank group name)":"No message to show yet";$("bub").innerHTML=b?wa(b.text):"";
+ const ok=b&&b.status==="ready";$("cg").disabled=$("cm").disabled=!ok;
+ $("sent").disabled=!b||b.status==="blocked";$("skip").disabled=!b||b.status==="sent";
+ $("sent").textContent=b&&b.r.s==="sent"?"Undo sent":"Mark sent";$("skip").textContent=b&&b.r.s==="skipped"?"Undo skip":"Skip";
+ $("prev").disabled=!b||st.cur===0;$("next").disabled=!b||st.cur>=list.length-1;$("exp").disabled=!c.ready;$("exp").textContent=c.ready?`Save send file (${c.ready})`:"Save send file"}
+
+async function copy(t,m){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();ok=document.execCommand("copy");a.remove()}toast(ok?m:"Copy failed. Select the text in the preview and copy it.")}
+function mark(s){const r=st.rows[st.cur],undo=r.s===s;r.s=undo?"":s;
+ if(!undo){list=items();let n=list.findIndex((b,i)=>i>st.cur&&b.status==="ready");if(n<0)n=list.findIndex(b=>b.status==="ready");if(n>=0)st.cur=n}draw()}
+function insert(a,z=""){const e=$("msg"),s=e.selectionStart,f=e.selectionEnd;e.setRangeText(a+e.value.slice(s,f)+z,s,f,"end");if(z&&s===f)e.selectionEnd=e.selectionStart=s+a.length;st.msg=e.value;draw();e.focus()}
+function sheetLoad(n){load(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:"",blankrows:true,range:(r=>{r.s.r=0;r.s.c=0;return r})(XLSX.utils.decode_range(wb.Sheets[n]["!ref"]||"A1"))}),wbName+", "+n)}
+
+$("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{const buf=await f.arrayBuffer();$("sheet").hidden=true;
+  if(/\.csv$/i.test(f.name)){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(_){t=new TextDecoder("windows-1256").decode(buf)}
+   const l=t.split("\n")[0];load(delimited(t,l.split(";").length>l.split(",").length?";":","),f.name)}
+  else{wb=XLSX.read(buf,{dateNF:"dd/mm/yyyy"});wbName=f.name;$("sheet").innerHTML=wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join("");$("sheet").hidden=wb.SheetNames.length<2;sheetLoad(wb.SheetNames[0])}
+ }catch(err){toast("This file could not be read. Save it as .xlsx, or copy the cells and paste them.")}};
+$("sheet").onchange=e=>sheetLoad(e.target.value);
+$("paste").addEventListener("paste",e=>{e.preventDefault();$("sheet").hidden=true;load(delimited(e.clipboardData.getData("text/plain"),"\t"),"Pasted cells")});
+$("sample").onclick=()=>{$("sheet").hidden=true;load(SAMPLE,"Sample list")};
+$("gcol").onchange=e=>{st.g=+e.target.value;draw()};
+$("msg").oninput=e=>{st.msg=e.target.value;draw()};
+$("chips").onclick=e=>{const b=e.target.closest("button");if(b)insert("{"+st.head[b.dataset.i]+"}")};
+document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>insert(b.dataset.w,b.dataset.w));
+$("tpl").onchange=e=>{const v=e.target.value;if(!Object.values(st.tpls).includes(st.msg)&&!confirm("Discard the unsaved format?")){draw();return}st.msg=st.tpls[v];draw()};
+$("save").onclick=()=>{const n=(prompt("Name for this format")||"").trim();if(!n)return;if(st.tpls[n]&&!confirm(`Replace the format "${n}"?`))return;st.tpls[n]=st.msg;draw();toast("Format saved")};
+$("del").onclick=()=>{const n=$("tpl").value;if(n&&confirm(`Delete the format "${n}"?`)){delete st.tpls[n];draw()}};
+$("rows").onclick=e=>{const b=e.target.closest("button");if(b){st.cur=+b.dataset.i;draw()}};
+$("prev").onclick=()=>{st.cur--;draw()};$("next").onclick=()=>{st.cur++;draw()};
+$("cg").onclick=()=>copy(list[st.cur].group,"Group name copied");$("cm").onclick=()=>copy(list[st.cur].text,"Message copied");
+$("sent").onclick=()=>mark("sent");$("skip").onclick=()=>mark("skipped");
+$("exp").onclick=()=>{const q=s=>s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
+ const a=list.filter(b=>b.status==="ready"),t=["#WAQ1\t"+a.length,...a.map(b=>[b.r.id,q(b.group),q(b.text)].join("\t"))].join("\n")+"\n";
+ const l=document.createElement("a"),d=new Date(),p=n=>String(n).padStart(2,"0");l.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));
+ l.download=`send-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.tsv`;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000);toast(`${a.length} messages saved to your Downloads folder`)};
+$("log").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let n=0;
+ (await f.text()).split(/\r?\n/).forEach(l=>{const[,id,s]=l.split("\t"),r=st.rows.find(r=>r.id===id);if(r&&(s==="sent"||s==="skipped")){r.s=s;n++}});draw();toast(n?`${n} results read from the log`:"No row in this log matches the current list")};
+$("clear").onclick=()=>{if(confirm("Remove the list, sent marks and saved formats from this browser?")){localStorage.removeItem(KEY);location.reload()}};
+draw();
+</script>
+</body></html>
