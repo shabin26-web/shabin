@@ -64,7 +64,7 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
  <div id="editor" hidden>
  <div class="grid" id="grid" style="margin-top:12px"></div>
  <div class="row" style="margin-top:12px"><button id="addrow">Add group</button><button id="xl">Save list to Excel</button></div>
- <form class="row" id="colform"><input type="text" id="newcol" list="ideas" aria-label="New detail name" placeholder="New detail, e.g. VAT No" autocomplete="off"><datalist id="ideas"><option>Client<option>Contact name<option>Period<option>Amount<option>Due date<option>VAT No<option>CR No<option>Invoice No<option>Prepared by</datalist><button>Add detail</button></form>
+ <form class="row" id="colform"><input type="text" id="newcol" list="ideas" aria-label="New detail name" placeholder="New detail, e.g. VAT No" autocomplete="off"><datalist id="ideas"><option>Search keyword<option>Client<option>Contact name<option>Period<option>Amount<option>Due date<option>VAT No<option>CR No<option>Invoice No<option>Prepared by</datalist><button>Add detail</button></form>
  </div>
 </section>
 <section><h2>2. Write the message</h2>
@@ -84,7 +84,7 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
  <div class="list"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Include all"></th><th>Row</th><th>Group</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 <section><h2>Send faster with the Windows helper</h2>
- <p class="mute" style="margin-top:0">Save the ready messages to a file and open it in WhatsAppHelper.ahk. It opens each group and pastes the pictures and message. You check it, then press F9 to send.</p>
+ <p class="mute" style="margin-top:0">Save the ready messages to a file and open it in WhatsAppHelper.ahk. It opens each group and pastes the pictures and message. Press F7 to send the whole list without stopping, or F8 and F9 to check each group yourself.</p>
  <div class="row"><button id="exp" class="main">Save send file</button><label class="file">Read helper log<input type="file" id="log" accept=".tsv,.log,.txt"></label></div>
 </section>
 </div>
@@ -114,6 +114,7 @@ const mem={}; // picture data by id; kept in memory only
 let saveWarned=false;
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){if(!saveWarned){saveWarned=true;toast("The browser could not save this list. Sent marks will be lost if you close the page.")}}};
 let tt;const toast=m=>{$("toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("toast").textContent="",4500)};
+const KW=/key ?word|search/i;
 const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g," ");
 
 function delimited(t,d){ // handles quoted cells with line breaks, as Excel copies them
@@ -135,11 +136,11 @@ function load(grid,src){
  const stamp=Date.now().toString(36);
  st.rows=grid.slice(1).map(r=>({id:stamp+"-"+r.n,n:r.n,c:head.map((_,i)=>r.c[i]||""),s:""}));
  st.head=head;st.src=src;st.cur=0;
- const g=head.findIndex(h=>/group|chat|قروب|مجموعة/i.test(h));st.g=g<0?0:g;
+ const g=head.findIndex(h=>!KW.test(h)&&/group|chat|قروب|مجموعة/i.test(h));st.g=g<0?0:g;
  draw()}
 
 function build(r){
- const why=[],group=r.c[st.g]||"";if(!group)why.push("Group name is blank");
+ const why=[],k=kcol(),key=k<0?"":r.c[k],group=r.c[st.g]||key;if(!group)why.push("Group name is blank");
  const map={};st.head.forEach((h,i)=>map[norm(h)]=r.c[i]);
  const text=st.msg.replace(/\{([^{}\n]+)\}/g,(m,k)=>{const v=map[norm(k)];
   if(v===undefined){why.push("No column named "+k.trim());return m}if(v===""){why.push(k.trim()+" is blank");return m}return v}).trim();
@@ -147,9 +148,10 @@ function build(r){
  if(!text&&!st.pics.length)why.push("Message is empty");
  if(text===DEF["Announcement"])why.push("Write your announcement in step 2");
  if(/#{4,}|#(REF|N\/A|VALUE|DIV\/0|NAME|NUM|NULL)[!?]?/.test(text))why.push("Message contains an Excel error");
- return{group,text,why:[...new Set(why)]}}
+ return{group,key,find:key||group,text,why:[...new Set(why)]}}
 function items(){
  const cnt={};const a=st.rows.map(r=>{const b=build(r);b.r=r;const k=norm(b.group);if(k)cnt[k]=(cnt[k]||0)+1;return b});
+ if(kcol()>=0)a.forEach(b=>{if(!b.key)return;const f=norm(b.key),o=a.find(x=>x!==b&&norm(x.group)!==norm(b.group)&&(norm(x.group).includes(f)||norm(x.key)===f));if(o)b.why.push(`Keyword "${b.key}" also matches ${o.group}`)});
  a.forEach(b=>{b.dup=cnt[norm(b.group)]>1;b.status=r2(b)});return a}
 const r2=b=>b.r.s||(b.why.length?"blocked":"ready");
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -201,6 +203,7 @@ $("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)r
    const l=t.split("\n")[0];load(delimited(t,l.split(";").length>l.split(",").length?";":","),f.name)}
   else{wb=XLSX.read(buf,{dateNF:"dd/mm/yyyy"});wbName=f.name;$("sheet").innerHTML=wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join("");$("sheet").hidden=wb.SheetNames.length<2;sheetLoad(wb.SheetNames[0])}
  }catch(err){toast("This file could not be read. Save it as .xlsx, or copy the cells and paste them.")}};
+const kcol=()=>st.head.findIndex((h,i)=>i!==st.g&&KW.test(h));
 let gridHtml="";
 function grid(){
  if($("grid").contains(document.activeElement)&&!grid.force)return;grid.force=false;
@@ -243,7 +246,7 @@ $("prev").onclick=()=>{st.cur--;draw()};$("next").onclick=()=>{st.cur++;draw()};
 $("cg").onclick=()=>copy(list[st.cur].group,"Group name copied");$("cm").onclick=()=>copy(list[st.cur].text,"Message copied");
 $("sent").onclick=()=>mark("sent");$("skip").onclick=()=>mark("skipped");
 $("exp").onclick=()=>{const q=s=>s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
- const a=list.filter(b=>b.status==="ready"),t=["#WAQ2\t"+a.length+"\t"+st.pics.length,...st.pics.map((p,i)=>"#FILE\t"+(i+1)+(mem[p.id].startsWith("data:image/png")?".png":".jpg")+"\t"+mem[p.id].split(",")[1]),...a.map(b=>[b.r.id,q(b.group),q(b.text)].join("\t"))].join("\n")+"\n";
+ const a=list.filter(b=>b.status==="ready"),t=["#WAQ3\t"+a.length+"\t"+st.pics.length,...st.pics.map((p,i)=>"#FILE\t"+(i+1)+(mem[p.id].startsWith("data:image/png")?".png":".jpg")+"\t"+mem[p.id].split(",")[1]),...a.map(b=>[b.r.id,q(b.group),q(b.text),q(b.find)].join("\t"))].join("\n")+"\n";
  const l=document.createElement("a"),d=new Date(),p=n=>String(n).padStart(2,"0");l.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));
  l.download=`send-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.tsv`;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000);toast(`${a.length} messages saved to your Downloads folder`)};
 document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m===st.mode)return;const now={};PART.forEach(k=>now[k]=st[k]);Object.assign(st,st.alt);st.alt=now;st.mode=m;$("sheet").hidden=true;draw()});

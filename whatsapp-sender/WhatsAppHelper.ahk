@@ -1,7 +1,8 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 ; Opens each group from a send file and pastes its pictures and message.
-; Nothing is sent until you check the chat and press F9.
+;   F7  send the whole list to the end (press again to pause)
+; Or one group at a time:
 ;   F8  open the group and paste (or try again)
 ;   F9  send, then prepare the next group
 ;   F10 skip this group
@@ -9,7 +10,7 @@
 
 ; ---- Settings: adjust these if WhatsApp behaves differently on your PC ----
 SEARCH_KEYS := "^!/"     ; same search shortcut as the old script. Try "^f" if it does not work
-DELAY_SECONDS := 2       ; wait between groups, can also be changed in the window. Up to half as much again is added
+DELAY_SECONDS := 2       ; wait before each send, can also be changed in the window. Up to half as much again is added
 WAIT_SEARCH := 500       ; after opening the search box (milliseconds)
 WAIT_RESULT := 1200      ; for the search results to load
 WAIT_CHAT   := 900       ; for the chat to open
@@ -17,7 +18,7 @@ WAIT_PICTURE := 2500     ; for the picture preview to open
 WAIT_SEND   := 900       ; after sending, before the next group
 ; ---------------------------------------------------------------------------
 
-nextAt := 0
+nextAt := 0, auto := false, skipNow := false, lastName := ""
 pics := [], retry := false
 queue := [], pos := 0, pasted := false, busy := false, logPath := ""
 
@@ -31,11 +32,14 @@ lblGroup := ui.AddText("xm w360 r2", "")
 ui.SetFont("s10 norm")
 boxMsg := ui.AddEdit("xm w360 r9 ReadOnly", "")
 lblState := ui.AddText("xm w360 r3", "Open the file you saved from Group Message Desk.")
-ui.AddText("xm w360", "F8 open and paste    F9 send    F10 skip    Esc stop")
+ui.AddText("xm w360", "F7 send all   F8 open, paste   F9 send   F10 skip   Esc stop")
 ui.AddText("xm w170", "Seconds between groups")
 boxDelay := ui.AddEdit("x+4 yp-3 w60 Number Limit3")
 ui.AddUpDown("Range0-600", DELAY_SECONDS)
-lblWait := ui.AddText("x+10 yp+3 w115", "")
+lblWait := ui.AddText("x+10 yp+3 w112", "")
+btnAuto := ui.AddButton("xm w200 h32", "Send whole list (F7)")
+btnAuto.OnEvent("Click", (*) => ToggleAuto())
+chkName := ui.AddCheckbox("xm w360 Checked", "Stop if the open chat's name does not match the group")
 ui.OnEvent("Close", (*) => ExitApp())
 ui.Show("x20 y20 NoActivate")
 if A_Args.Length
@@ -43,7 +47,8 @@ if A_Args.Length
 
 Esc::ExitApp
 #HotIf queue.Length > 0
-F8::Prepare()
+F7::ToggleAuto()
+F8::ManualPrepare()
 F9::SendCurrent()
 F10::SkipCurrent()
 #HotIf
@@ -57,14 +62,14 @@ OpenQueue() {
 
 LoadQueue(path) {
     global queue, pos, pasted, logPath, pics, retry
-    if busy
+    if busy || auto
         return
     loop files path
         path := A_LoopFileFullPath
     queue := [], pos := 0, pasted := false, logPath := path ".log", pics := [], retry := false
     lines := StrSplit(FileRead(path, "UTF-8"), "`n", "`r")
     head := StrSplit(lines[1], A_Tab)
-    if !(head[1] = "#WAQ1" && head.Length = 2 || head[1] = "#WAQ2" && head.Length = 3) {
+    if !(head[1] = "#WAQ1" && head.Length = 2 || (head[1] = "#WAQ2" || head[1] = "#WAQ3") && head.Length = 3) {
         Say("This is not a send file.")
         return
     }
@@ -78,7 +83,7 @@ LoadQueue(path) {
     total := 0, items := []
     for i, line in lines {
         f := StrSplit(line, A_Tab)
-        if i = 1 || f.Length != 3
+        if i = 1 || f.Length < 3
             continue
         if f[1] = "#FILE" {
             if !RegExMatch(f[2], "^\d+\.(png|jpg)$")
@@ -91,7 +96,7 @@ LoadQueue(path) {
         }
         total++
         if !done.Has(f[1])
-            items.Push({id: f[1], group: Unescape(f[2]), text: Unescape(f[3])})
+            items.Push({id: f[1], group: Unescape(f[2]), text: Unescape(f[3]), find: Unescape(f[f.Length > 3 ? 4 : 2])})
     }
     if total != Integer(head[2]) {
         Say("The file is incomplete: " total " of " head[2] " messages found. Save it again.")
@@ -102,7 +107,7 @@ LoadQueue(path) {
         return
     }
     queue := items
-    Say(total " messages, " pics.Length " pictures, " (total - items.Length) " already handled, " items.Length " to go. Press F8 to start.")
+    Say(total " messages, " pics.Length " pictures, " (total - items.Length) " already handled, " items.Length " to go. F7 sends all, F8 goes one by one.")
     Advance(false)
 }
 
@@ -171,8 +176,7 @@ Say(t) {
 
 StartDelay() {
     global nextAt
-    base := boxDelay.Value = "" ? DELAY_SECONDS : Integer(boxDelay.Value)
-    nextAt := A_TickCount + Random(base * 1000, base * 1500)
+    nextAt := A_TickCount + ReviewTime()
     ShowDelay()
     SetTimer(ShowDelay, 250)
 }
@@ -217,6 +221,128 @@ FindWhatsApp() {
         }
     }
     return 0
+}
+
+; Name of the box that has the cursor, as WhatsApp gives it to screen readers.
+; In an open chat this normally includes the chat name.
+FocusedName() {
+    static uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+    el := 0, text := ""
+    try {
+        ComCall(8, uia, "ptr*", &el)
+        if el {
+            ComCall(23, el, "ptr*", &b := 0)
+            if b {
+                text := StrGet(b, "UTF-16")
+                DllCall("oleaut32\SysFreeString", "ptr", b)
+            }
+        }
+    }
+    if el
+        ObjRelease(el)
+    return text
+}
+
+Plain(s) {
+    s := RegExReplace(s, "[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FE0F}]")
+    return StrLower(Trim(RegExReplace(s, "\s+", " ")))
+}
+
+ChatMatches(group) {
+    global lastName
+    loop 8 {
+        lastName := FocusedName()
+        ; the name must stand alone, so "Group A" does not pass for "Group AB"
+        if RegExMatch(Plain(lastName), "(*UCP)(?<!\w)\Q" StrReplace(Plain(group), "\E", "") "\E(?!\w)")
+            return true
+        Sleep(250)
+    }
+    return false
+}
+
+ToggleAuto() {
+    global auto
+    if auto {
+        auto := false
+        Say("Pausing.")
+        return
+    }
+    if !busy
+        SetTimer(AutoRun, -1)   ; separate thread, so F7 can pause while the list is being sent
+}
+
+AutoRun() {
+    global auto, pasted, skipNow
+    static asking := false
+    if auto || busy || asking || !queue.Length
+        return
+    asking := true
+    left := queue.Length - pos + 1
+    answer := MsgBox("Send to " left " groups without asking each time?`n`nDo not use the PC until it finishes. F7 pauses, F10 skips, Esc stops.", "Send whole list", "OKCancel Icon? 262144")
+    asking := false
+    if answer != "OK" || busy || !queue.Length
+        return
+    auto := true, pasted := false, skipNow := false
+    btnAuto.Text := "Pause (F7)"
+    sent := 0, reason := ""
+    while auto && queue.Length {
+        Prepare()
+        if !pasted {
+            reason := lblState.Text
+            break
+        }
+        ends := A_TickCount + ReviewTime()
+        while auto && !skipNow && A_TickCount < ends {
+            lblWait.Text := "Sending in " Ceil((ends - A_TickCount) / 1000) " s"
+            Sleep(50)
+        }
+        if !auto {
+            reason := "Paused before sending to " queue[pos].group ". Press F7 to continue."
+            break
+        }
+        hwnd := FindWhatsApp()
+        if !hwnd || !WinActive(hwnd) {
+            reason := "Paused: WhatsApp lost focus. " queue[pos].group " was not sent. Press F7 to continue."
+            break
+        }
+        if skipNow {
+            skipNow := false
+            if pics.Length {
+                WriteLog("skipped")
+                Advance()
+                reason := "Skipped and paused. Close the picture preview in WhatsApp, then press F7 to continue."
+                break
+            }
+            Send("^a{Delete}")
+            WriteLog("skipped")
+            Advance()
+            continue
+        }
+        pasted := false
+        Send("{Enter}")
+        WriteLog("sent")
+        sent++
+        Sleep(WAIT_SEND)
+        Advance()
+    }
+    auto := false
+    btnAuto.Text := "Send whole list (F7)"
+    lblWait.Text := ""
+    SoundBeep(queue.Length ? 400 : 900, 300)
+    if queue.Length
+        Say(reason)
+    else
+        Say("Finished. " sent " sent in this run. In the app, choose Read helper log and open:`n" logPath)
+}
+
+ReviewTime() {
+    base := boxDelay.Value = "" ? DELAY_SECONDS : Integer(boxDelay.Value)
+    return Random(base * 1000, base * 1500)
+}
+
+ManualPrepare() {
+    if !auto
+        Prepare()
 }
 
 Focus(hwnd) {
@@ -265,13 +391,17 @@ OpenAndPaste(item) {
     Say("Opening the group. Do not type.")
     Send(SEARCH_KEYS)
     Sleep(WAIT_SEARCH)
-    if !PasteText(hwnd, item.group)
+    if !PasteText(hwnd, item.find)
         return Lost()
     Sleep(WAIT_RESULT)
     if !WinActive(hwnd)
         return Lost()
     Send("{Enter}")
     Sleep(WAIT_CHAT)
+    if auto && chkName.Value && !ChatMatches(item.group) {
+        Say("Paused, nothing pasted. Expected: " item.group "`nWhatsApp shows: " (lastName = "" ? "(no name)" : SubStr(lastName, 1, 70)) "`nF7 retry, F10 skip.")
+        return false
+    }
     if pics.Length {
         if !CopyFiles(pics) || !WinActive(hwnd)
             return Lost()
@@ -294,7 +424,7 @@ Lost() {
 
 SendCurrent() {
     global busy, pasted
-    if busy
+    if busy || auto
         return
     if !pasted {
         Say("Nothing is ready to send. Press F8 first.")
@@ -322,6 +452,11 @@ SendCurrent() {
 }
 
 SkipCurrent() {
+    global skipNow
+    if auto {
+        skipNow := true
+        return
+    }
     if busy || pos < 1 || pos > queue.Length
         return
     attached := pics.Length && retry

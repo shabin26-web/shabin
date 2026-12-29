@@ -1,6 +1,6 @@
 # Group Message Desk
 
-Sends an announcement with pictures, or a custom message per client from Excel, to many WhatsApp groups. You confirm every message before it goes.
+Sends an announcement with pictures, or a custom message per client from Excel, to many WhatsApp groups. You can confirm each message or send the whole list in one run.
 
 | File | Use |
 |---|---|
@@ -23,12 +23,17 @@ Pictures are not kept when the page is closed or refreshed. The app blocks sendi
 3. Fill in any blocked rows. **Save list to Excel** keeps a copy; edits in the app do not change your original file.
 4. Choose **Save send file**.
 5. Open WhatsApp Desktop, run `WhatsAppHelper.ahk`, and open the send file.
-6. Press **F8**. Check the group name and message, then press **F9** to send and open the next group. **F10** skips, **Esc** stops.
+6. Press **F7** to send the whole list without stopping. Do not use the PC until it finishes. F7 pauses, **F10** skips, **Esc** stops.
+   Or go one by one: press **F8**. Check the group name and message, then press **F9** to send and open the next group. **F10** skips.
 7. In the app, choose **Read helper log** to update the sent marks. The log is saved beside the send file.
 
 If you stop part way, open the same send file again. Groups already sent or skipped are left out.
 
-**Delay:** after each send, the next group is prepared but F9 stays locked until the countdown ends. The default is 2 to 3 seconds. Change it in the helper window.
+**Search keyword:** add a column named `Search keyword` to search WhatsApp with a short word instead of the full group name. Keep the full name in `Group`. The app blocks a keyword that also matches another group in your list, but it cannot see groups outside the list.
+
+**Name check:** when sending the whole list, the helper reads the open chat's name from WhatsApp and stops, with nothing pasted, if it does not match `Group`. If it stops on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
+
+**Delay:** each message shows for 2 to 3 seconds before it is sent, or before F9 unlocks when going one by one. Change it in the helper window.
 
 Without the helper, use **Copy group name**, **Copy message** and **Mark sent** in the app.
 
@@ -38,7 +43,7 @@ Without the helper, use **Copy group name**, **Copy message** and **Mark sent** 
 - WhatsApp search opens the first match, so similar group names can open the wrong chat. Always check the name.
 - If the search does not open, change `SEARCH_KEYS` at the top of the helper. If your PC is slow, raise the `WAIT_` values.
 - The list stays in the browser on your PC until you choose **Clear all data**. Send files and logs hold client details, so delete them when finished. The helper also saves pictures in a `.pictures` folder beside the send file.
-- WhatsApp does not allow automated or bulk messaging. Confirming each message and waiting between groups may lower the risk to your number but does not remove it.
+- WhatsApp does not allow automated or bulk messaging. Sending the whole list unattended carries more risk of a ban. Going one by one may lower the risk to your number but does not remove it.
 - If you skip a group after its picture was pasted, close the picture preview in WhatsApp first.
 
 ## Changing the app
