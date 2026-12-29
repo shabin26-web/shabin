@@ -33,7 +33,9 @@ If you stop part way, open the same send file again. Groups already sent or skip
 
 **Name check:** when sending the whole list, the helper reads the open chat's name from the top of the WhatsApp window and pastes nothing if it does not match `Group`. It tries the search 3 times, then leaves that group and carries on. The groups it could not find are listed at the end; correct their names or keywords and save a new send file, or open the same file again to retry them. After 3 failed groups in a row it pauses. If it fails on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
 
-**Delay:** each message shows for 2 to 3 seconds before it is sent, or before F9 unlocks when going one by one. Change it in the helper window.
+**Delay:** each message shows for 1 to 1.5 seconds before it is sent, or before F9 unlocks when going one by one. Change **Seconds between groups** in the helper window; 0 is the fastest.
+
+**Speed:** the `WAIT_` settings at the top of the helper are in milliseconds. If captions go missing, raise `WAIT_PICTURE`. If groups are missed, raise `WAIT_RESULT`.
 
 Without the helper, use **Copy group name**, **Copy message** and **Mark sent** in the app.
 

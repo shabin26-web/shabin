@@ -10,16 +10,16 @@
 
 ; ---- Settings: adjust these if WhatsApp behaves differently on your PC ----
 SEARCH_KEYS := "^!/"     ; same search shortcut as the old script. Try "^f" if it does not work
-DELAY_SECONDS := 2       ; wait before each send, can also be changed in the window. Up to half as much again is added
-WAIT_SEARCH := 500       ; after opening the search box (milliseconds)
-WAIT_RESULT := 1200      ; for the search results to load
-WAIT_CHAT   := 900       ; for the chat to open
-WAIT_PICTURE := 2500     ; for the picture preview to open
-WAIT_SENT_PICTURE := 3000 ; after sending pictures, before the next group
-WAIT_SEND   := 900       ; after sending, before the next group
+DELAY_SECONDS := 1       ; wait before each send, can also be changed in the window. Up to half as much again is added
+WAIT_SEARCH := 150       ; after opening the search box (milliseconds). It then waits until the box is ready
+WAIT_RESULT := 600       ; for the search results to load
+WAIT_CHAT   := 250       ; after the chat opens
+WAIT_PICTURE := 1500     ; for the picture preview to open. Raise it if the caption goes missing
+WAIT_SENT_PICTURE := 800 ; after sending pictures, before the next group
+WAIT_SEND   := 400       ; after sending text, before the next group
 ; ---------------------------------------------------------------------------
 
-nextAt := 0, auto := false, skipNow := false, lastName := "", itemsRead := 0, readError := "", notFound := false
+nextAt := 0, auto := false, skipNow := false, lastName := "", itemsRead := 0, readError := "", notFound := false, searchBox := 0, pageWindow := 0
 pics := [], retry := false
 queue := [], pos := 0, pasted := false, busy := false, logPath := ""
 
@@ -227,7 +227,7 @@ FindWhatsApp() {
 ; Lists what WhatsApp shows on screen, through Windows UI Automation
 ; (the same way a screen reader does). Positions are measured from the top of the window.
 ReadScreen(hwnd) {
-    global itemsRead, readError
+    global itemsRead, readError, pageWindow
     static uia := 0, cond := 0, cache := 0
     items := [], itemsRead := 0, readError := ""
     try {
@@ -245,13 +245,16 @@ ReadScreen(hwnd) {
     }
     WinGetPos(, &top, , , hwnd)
     roots := [hwnd]
-    try {
+    if pageWindow && WinExist(pageWindow)
+        roots := [pageWindow]
+    else try {
         for child in WinGetControlsHwnd(hwnd)   ; WhatsApp draws its page in an inner window
             if DllCall("IsWindowVisible", "ptr", child)
                 roots.Push(child)
     }
+    pageWindow := 0
     for root in roots {
-        el := 0, list := 0
+        el := 0, list := 0, before := items.Length, hasSearch := false
         try {
             ComCall(6, uia, "ptr", root, "ptr*", &el)
             ComCall(8, el, "int", 7, "ptr", cond, "ptr", cache, "ptr*", &list)
@@ -269,6 +272,8 @@ ReadScreen(hwnd) {
                     hidden := 0, type := 0
                     try ComCall(70, item, "int*", &hidden)
                     try ComCall(53, item, "int*", &type)
+                    if type = 50004 && !hidden
+                        hasSearch := true
                     if !hidden && y2 > y1
                         items.Push({name: ReadName(item), value: type = 50004 ? ReadValue(item) : ""
                             , type: type, height: y2 - y1, y: (y1 + y2) / 2 - top, el: item})
@@ -283,6 +288,10 @@ ReadScreen(hwnd) {
             ObjRelease(list)
         if el
             ObjRelease(el)
+        if hasSearch && items.Length - before > 20 {   ; the whole page is in here, no need to read the rest
+            pageWindow := root
+            break
+        }
     }
     return items
 }
@@ -338,23 +347,47 @@ FindSearchBox(items, u) {
     return best
 }
 
+IsFocused(el) {
+    focused := 0
+    try ComCall(26, el, "int*", &focused)
+    return focused != 0
+}
+
+SetFocusTo(el) {
+    try return ComCall(3, el) = 0
+    return false
+}
+
+; Keeps the search box found in a screen reading, so it need not be looked for each time
+KeepSearchBox(best) {
+    global searchBox
+    if searchBox
+        ObjRelease(searchBox)
+    searchBox := best ? best.el : 0
+    if searchBox
+        ObjAddRef(searchBox)
+}
+
 FocusSearchBox(hwnd) {
-    items := ReadScreen(hwnd), ok := false
-    if best := FindSearchBox(items, Unit(hwnd))
-        try ok := ComCall(3, best.el) = 0
+    if searchBox && SetFocusTo(searchBox)
+        return true
+    items := ReadScreen(hwnd)
+    KeepSearchBox(FindSearchBox(items, Unit(hwnd)))
     FreeItems(items)
-    return ok
+    return searchBox && SetFocusTo(searchBox)
 }
 
 ; Where is the cursor? "search" = in the search box, or the search word is showing there.
 ; "other" = somewhere else, such as the message box. "unknown" = no search box could be read.
 SearchState(hwnd, word := "") {
+    if searchBox && IsFocused(searchBox)
+        return "search"
     items := ReadScreen(hwnd), u := Unit(hwnd), state := "unknown"
-    if best := FindSearchBox(items, u) {
-        focused := 0
-        try ComCall(26, best.el, "int*", &focused)
-        state := focused ? "search" : "other"
-        if word != "" && !focused
+    best := FindSearchBox(items, u)
+    KeepSearchBox(best)
+    if best {
+        state := IsFocused(best.el) ? "search" : "other"
+        if word != "" && state = "other"
             for item in items
                 if Abs(item.y - best.y) <= best.height / 2 && (Plain(item.name) = Plain(word) || Plain(item.value) = Plain(word))
                     state := "search"
@@ -372,7 +405,7 @@ ChatMatches(hwnd, group) {
     global lastName
     ; the name must stand alone, so "Group A" does not pass for "Group AB"
     want := "(*UCP)(?<!\w)\Q" StrReplace(Plain(group), "\E", "") "\E(?!\w)"
-    ends := A_TickCount + 5000
+    ends := A_TickCount + 3000
     loop {
         lastName := ""
         for text in HeaderTexts(hwnd) {
@@ -381,7 +414,7 @@ ChatMatches(hwnd, group) {
             if StrLen(lastName) < 60
                 lastName .= (lastName = "" ? "" : " | ") text
         }
-        Sleep(250)
+        Sleep(100)
     } until A_TickCount > ends || !auto
     if lastName = ""
         lastName := "(nothing, " itemsRead " items read" (readError = "" ? "" : ", " readError) ")"
@@ -412,7 +445,7 @@ AutoRun() {
         return
     auto := true, pasted := false, skipNow := false
     btnAuto.Text := "Pause (F7)"
-    sent := 0, reason := "", missed := "", missedCount := 0, inARow := 0
+    sent := 0, reason := "", missed := "", missedCount := 0, inARow := 0, began := A_TickCount
     while auto && queue.Length {
         Prepare()
         if !pasted {
@@ -467,12 +500,12 @@ AutoRun() {
     if queue.Length
         Say(reason)
     else
-        Say("Finished. " sent " sent" (missedCount ? ", " missedCount " NOT sent (group not found): " SubStr(missed, 1, 90) : "") ".`nIn the app, choose Read helper log and open:`n" logPath)
+        Say("Finished. " sent " sent" (sent ? ", about " Round((A_TickCount - began) / 1000 / (sent + missedCount)) " s each" : "") (missedCount ? ", " missedCount " NOT sent (group not found): " SubStr(missed, 1, 90) : "") ".`nIn the app, choose Read helper log and open:`n" logPath)
 }
 
 ReviewTime() {
     base := boxDelay.Value = "" ? DELAY_SECONDS : Integer(boxDelay.Value)
-    return Random(base * 1000, base * 1500)
+    return Max(300, Random(base * 1000, base * 1500))
 }
 
 ManualPrepare() {
@@ -531,13 +564,13 @@ OpenAndPaste(item) {
     }
     wasAuto := auto, tries := auto ? 3 : 1, opened := false
     loop tries {
-        slower := 1 + (A_Index - 1) * 0.75
+        slower := A_Index * 2 - 1   ; try 1 is fast, later tries wait longer
         Say("Opening the group" (A_Index > 1 ? ", try " A_Index : "") ". Do not type.")
         if A_Index = 1 || !FocusSearchBox(hwnd)
             Send(SEARCH_KEYS)
         Sleep(WAIT_SEARCH * slower)
         if SearchState(hwnd) = "other" && FocusSearchBox(hwnd)
-            Sleep(300)
+            Sleep(150)
         if !PasteText(hwnd, item.find)
             return Lost()
         Sleep(WAIT_RESULT * slower)
@@ -551,8 +584,10 @@ OpenAndPaste(item) {
             continue
         }
         Send("{Enter}")
-        Sleep(WAIT_CHAT * slower)
+        if !wasAuto || !chkName.Value
+            Sleep(900)   ; the chat is not checked, so give it time to open
         if !wasAuto || !chkName.Value || ChatMatches(hwnd, item.group) {
+            Sleep(WAIT_CHAT)
             opened := true
             break
         }
