@@ -28,7 +28,7 @@ Pictures are not kept when the page is closed or refreshed. The app blocks sendi
 
 If you stop part way, open the same send file again. Groups already sent or skipped are left out.
 
-**Delay:** after each send, the next group is prepared but F9 stays locked until the countdown ends. The default is 15 seconds plus a random extra of up to half. Change it in the helper window.
+**Delay:** after each send, the next group is prepared but F9 stays locked until the countdown ends. The default is 2 to 3 seconds. Change it in the helper window.
 
 Without the helper, use **Copy group name**, **Copy message** and **Mark sent** in the app.
 

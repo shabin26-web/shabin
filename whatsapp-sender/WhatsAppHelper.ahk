@@ -9,7 +9,7 @@
 
 ; ---- Settings: adjust these if WhatsApp behaves differently on your PC ----
 SEARCH_KEYS := "^!/"     ; same search shortcut as the old script. Try "^f" if it does not work
-DELAY_SECONDS := 15      ; wait between groups, can also be changed in the window. Up to half as much again is added
+DELAY_SECONDS := 2       ; wait between groups, can also be changed in the window. Up to half as much again is added
 WAIT_SEARCH := 500       ; after opening the search box (milliseconds)
 WAIT_RESULT := 1200      ; for the search results to load
 WAIT_CHAT   := 900       ; for the chat to open
