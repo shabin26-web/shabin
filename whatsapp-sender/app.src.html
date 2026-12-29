@@ -41,11 +41,14 @@ td button{border:0;background:none;padding:0;font-weight:600;text-align:start;ov
 .pics{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.pics img{max-width:min(260px,100%);max-height:220px;border-radius:6px;display:block}
 .thumb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13.5px;overflow-wrap:anywhere}.thumb img{width:36px;height:36px;object-fit:cover;border-radius:4px}.thumb button{padding:2px 8px;font-size:13px}.thumb.bad{color:var(--bad)}
 input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
+.grid{overflow:auto;max-height:380px;border:1px solid var(--line);border-radius:6px}.grid table{width:auto;min-width:100%}.grid th,.grid td{padding:3px}.grid input,.grid textarea{width:100%;min-width:130px;padding:6px 8px;border-color:transparent;background:transparent;display:block}
+.grid th input{font-weight:700}.grid input:hover,.grid textarea:hover{border-color:#aab5b0}.grid input:focus,.grid textarea:focus{background:#fff;border-color:var(--accent)}.grid input.empty{background:var(--badbg)}.grid input:disabled{color:var(--mute)}
+.grid .x{padding:3px 8px;font-weight:400;color:var(--mute);border:0;background:none}.grid .x:hover{color:var(--bad)}.hd{display:flex;align-items:center}#newcol{width:220px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:6px;max-width:90vw}#toast:empty{display:none}
 </style>
 </head>
 <body>
-<header><h1>Group Message Desk</h1><div class="mode" role="group" aria-label="Type of message"><button data-m="ann">Announcement</button><button data-m="list">Client messages from Excel</button></div><span class="mute">Runs on this computer only. Nothing is uploaded.</span><button id="clear">Clear all data</button></header>
+<header><h1>Group Message Desk</h1><div class="mode" role="group" aria-label="Type of message"><button data-m="ann">Announcement</button><button data-m="list">Client messages</button></div><span class="mute">Runs on this computer only. Nothing is uploaded.</span><button id="clear">Clear all data</button></header>
 <main>
 <div>
 <section id="annbox"><h2>1. Choose the groups</h2>
@@ -53,11 +56,16 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
  <p class="mute" id="nnote"></p>
  <div class="row"><select id="gl" aria-label="Saved group lists"></select><button id="glsave">Save group list</button><button id="gldel">Delete group list</button></div>
 </section>
-<section id="listbox"><h2>1. Load the list</h2>
- <div class="row"><label class="file">Open Excel or CSV<input type="file" id="file" accept=".xlsx,.xlsm,.csv"></label><button id="sample">Load sample</button><select id="sheet" aria-label="Sheet" hidden></select></div>
+<section id="listbox"><h2>1. Add groups and client details</h2>
+ <div class="row"><label class="file">Open Excel or CSV<input type="file" id="file" accept=".xlsx,.xlsm,.csv"></label><button id="fresh">Type a new list</button><button id="sample">Load sample</button><select id="sheet" aria-label="Sheet" hidden></select></div>
  <textarea id="paste" rows="2" aria-label="Paste cells from Excel" placeholder="Or copy the cells in Excel, headers included, and paste here"></textarea>
- <p class="mute" id="src">No list loaded. The first row must hold the column headings.</p>
+ <p class="mute" id="src"></p>
  <div class="row" id="grow" hidden><label for="gcol">WhatsApp group name is in</label><select id="gcol"></select></div>
+ <div id="editor" hidden>
+ <div class="grid" id="grid" style="margin-top:12px"></div>
+ <div class="row" style="margin-top:12px"><button id="addrow">Add group</button><button id="xl">Save list to Excel</button></div>
+ <form class="row" id="colform"><input type="text" id="newcol" list="ideas" aria-label="New detail name" placeholder="New detail, e.g. VAT No" autocomplete="off"><datalist id="ideas"><option>Client<option>Contact name<option>Period<option>Amount<option>Due date<option>VAT No<option>CR No<option>Invoice No<option>Prepared by</datalist><button>Add detail</button></form>
+ </div>
 </section>
 <section><h2>2. Write the message</h2>
  <div class="row"><select id="tpl" aria-label="Saved formats"></select><button id="save">Save format</button><button id="del">Delete format</button></div>
@@ -159,11 +167,11 @@ function draw(){
  const names=st.rows.map(r=>r.c[0]).join("\n"),cur=Object.keys(st.lists).find(k=>st.lists[k].join("\n")===names);
  $("gl").innerHTML=(cur?"":'<option value="">Saved group lists</option>')+Object.keys(st.lists).map(k=>`<option${k===cur?" selected":""}>${esc(k)}</option>`).join("");$("gldel").disabled=!cur;$("glsave").disabled=!ann||!st.rows.length;
  $("thumbs").innerHTML=st.pics.map((p,i)=>`<div class="thumb${mem[p.id]?"":" bad"}">${mem[p.id]?`<img src="${mem[p.id]}" alt="">`:""}${esc(p.name)}${mem[p.id]?"":" (add again)"}<button data-i="${i}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("");
- $("grow").hidden=!st.head.length;
+ $("grow").hidden=$("editor").hidden=!st.head.length;if(!ann)grid();
  $("gcol").innerHTML=st.head.map((h,i)=>`<option value="${i}"${i===st.g?" selected":""}>${esc(h)}</option>`).join("");
- $("src").textContent=st.rows.length?`${st.src}: ${st.rows.length} rows, ${st.head.length} columns.`:"No list loaded. The first row must hold the column headings.";
+ $("src").textContent=st.rows.length?`${st.src}: ${st.rows.length} rows, ${st.head.length} columns.`:"No list yet. Type one here, or load it from Excel with headings in the first row.";
  if($("msg").value!==st.msg)$("msg").value=st.msg;
- $("chipnote").hidden=$("chips").hidden=ann;$("chipnote").textContent=st.head.length?"Click a column to insert its value:":"Load a list to insert its columns.";
+ $("chipnote").hidden=$("chips").hidden=ann;$("chipnote").textContent=st.head.length?"Click a detail to add it to the message:":"Add client details in step 1 to insert them here.";
  $("chips").innerHTML=st.head.map((h,i)=>`<button class="chip" data-i="${i}">${esc(h)}</button>`).join("");
  const now=Object.keys(st.tpls).find(k=>st.tpls[k]===st.msg);
  $("tpl").innerHTML=(now?"":'<option value="">Unsaved format</option>')+Object.keys(st.tpls).map(k=>`<option${k===now?" selected":""}>${esc(k)}</option>`).join("");$("del").disabled=!now;
@@ -193,10 +201,37 @@ $("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)r
    const l=t.split("\n")[0];load(delimited(t,l.split(";").length>l.split(",").length?";":","),f.name)}
   else{wb=XLSX.read(buf,{dateNF:"dd/mm/yyyy"});wbName=f.name;$("sheet").innerHTML=wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join("");$("sheet").hidden=wb.SheetNames.length<2;sheetLoad(wb.SheetNames[0])}
  }catch(err){toast("This file could not be read. Save it as .xlsx, or copy the cells and paste them.")}};
+let gridHtml="";
+function grid(){
+ if($("grid").contains(document.activeElement)&&!grid.force)return;grid.force=false;
+ const cell=(r,i,j)=>{const v=r.c[j],a=`data-r="${i}" data-c="${j}" dir="auto" aria-label="${esc(st.head[j])}, row ${i+1}"${r.s==="sent"?" disabled":""}`;return v.includes("\n")?`<textarea rows="2" ${a}>${esc(v)}</textarea>`:`<input type="text" ${a}${v?"":' class="empty"'} value="${esc(v)}">`};
+ const h=`<table><thead><tr>${st.head.map((x,j)=>`<th><div class="hd"><input type="text" data-h="${j}" aria-label="Name of detail ${j+1}" value="${esc(x)}">${j===st.g?"":`<button class="x" data-dc="${j}" title="Remove this detail" aria-label="Remove ${esc(x)}">✕</button>`}</div></th>`).join("")}<th></th></tr></thead><tbody>${st.rows.map((r,i)=>`<tr>${st.head.map((_,j)=>`<td>${cell(r,i,j)}</td>`).join("")}<td><button class="x" data-dr="${i}" title="Remove this group" aria-label="Remove row ${i+1}">✕</button></td></tr>`).join("")}</tbody></table>`;
+ if(h!==gridHtml)$("grid").innerHTML=gridHtml=h}
+const regrid=()=>{grid.force=true;gridHtml="";draw()}, cellAt=(r,c)=>{const e=$("grid").querySelector(`[data-r="${r}"][data-c="${c}"]`);if(e)e.focus()};
+function newRow(){const n=st.rows.reduce((m,r)=>Math.max(m,r.n),1)+1;st.rows.push({id:Date.now().toString(36)+"-"+n,n,c:st.head.map(()=>""),s:""})}
+const clean=x=>x.replace(/[{}\n]/g," ").replace(/\s+/g," ").trim();
+$("fresh").onclick=()=>{if(st.rows.length&&!confirm("Replace the current list with an empty one?"))return;$("sheet").hidden=true;st.head=["Group","Client"];st.rows=[];st.g=0;st.cur=0;st.src="Typed list";newRow();regrid();cellAt(0,0)};
+$("addrow").onclick=()=>{newRow();regrid();cellAt(st.rows.length-1,st.g)};
+$("colform").onsubmit=e=>{e.preventDefault();const n=clean($("newcol").value);if(!n){$("newcol").focus();return}
+ if(st.head.some(h=>norm(h)===norm(n))){toast(`${n} is already in the list`);return}
+ st.head.push(n);st.rows.forEach(r=>r.c.push(""));$("newcol").value="";regrid();cellAt(0,st.head.length-1);toast(`${n} added. Fill it in, then click it in step 2 to use it.`)};
+$("grid").addEventListener("input",e=>{const d=e.target.dataset;if(d.r===undefined)return;st.rows[d.r].c[d.c]=e.target.value.trim();e.target.classList.toggle("empty",!e.target.value.trim());gridHtml="";st.cur=+d.r;draw()});
+$("grid").addEventListener("change",e=>{const j=e.target.dataset.h;if(j===undefined)return;const o=st.head[j],n=clean(e.target.value);
+ if(!n||st.head.some((h,i)=>i!=j&&norm(h)===norm(n))){e.target.value=o;toast(n?`${n} is already in the list`:"A detail needs a name");return}
+ st.head[j]=n;st.msg=st.msg.replace(/\{([^{}\n]+)\}/g,(m,k)=>norm(k)===norm(o)?`{${n}}`:m);gridHtml="";draw()});
+$("grid").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.dr!==undefined){const i=+b.dataset.dr,r=st.rows[i];if(r.c.some(Boolean)&&!confirm(`Remove ${r.c[st.g]||"this row"} from the list?`))return;st.rows.splice(i,1);st.cur=Math.min(st.cur,Math.max(0,st.rows.length-1))}
+ else{const j=+b.dataset.dc;if(st.rows.some(r=>r.c[j])&&!confirm(`Remove ${st.head[j]} and its values from every group?`))return;st.head.splice(j,1);st.rows.forEach(r=>r.c.splice(j,1));if(st.g>j)st.g--}
+ regrid()});
+$("grid").addEventListener("keydown",e=>{const d=e.target.dataset;if(e.key!=="Enter"||e.isComposing||d.r===undefined||e.target.tagName!=="INPUT")return;e.preventDefault();const r=+d.r,c=+d.c;if(r===st.rows.length-1){newRow();regrid()}cellAt(r+1,c)});
+$("grid").addEventListener("paste",e=>{const d=e.target.dataset;if(d.r===undefined)return;const t=e.clipboardData.getData("text/plain");if(!/[\t\n]/.test(t.replace(/\r?\n$/,"")))return;e.preventDefault();
+ const a=delimited(t,"\t"),r0=+d.r,c0=+d.c;let cut=0,kept=0;a.forEach((l,i)=>{while(st.rows.length<=r0+i)newRow();const row=st.rows[r0+i];if(row.s==="sent"){kept++;return}l.forEach((v,j)=>{if(c0+j<st.head.length)row.c[c0+j]=v.replace(/\r\n?/g,"\n").trim();else if(v.trim())cut++})});
+ regrid();cellAt(r0,c0);if(cut||kept)toast([cut?`${cut} pasted cells had no column and were left out`:"",kept?`${kept} sent rows were not changed`:""].filter(Boolean).join(". "))});
+$("xl").onclick=()=>{const w=XLSX.utils.book_new(),t=XLSX.utils.aoa_to_sheet([st.head,...st.rows.map(r=>r.c)]);t["!cols"]=st.head.map(()=>({wch:24}));XLSX.utils.book_append_sheet(w,t,"Messages");XLSX.writeFile(w,"MessageList-saved.xlsx")};
 $("sheet").onchange=e=>sheetLoad(e.target.value);
 $("paste").addEventListener("paste",e=>{e.preventDefault();$("sheet").hidden=true;load(delimited(e.clipboardData.getData("text/plain"),"\t"),"Pasted cells")});
 $("sample").onclick=()=>{$("sheet").hidden=true;load(SAMPLE,"Sample list")};
-$("gcol").onchange=e=>{st.g=+e.target.value;draw()};
+$("gcol").onchange=e=>{st.g=+e.target.value;gridHtml="";draw()};
 $("msg").oninput=e=>{st.msg=e.target.value;draw()};
 $("chips").onclick=e=>{const b=e.target.closest("button");if(b)insert("{"+st.head[b.dataset.i]+"}")};
 document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>insert(b.dataset.w,b.dataset.w));

@@ -16,11 +16,11 @@ Sends an announcement with pictures, or a custom message per client from Excel, 
 
 Pictures are not kept when the page is closed or refreshed. The app blocks sending until you add them again.
 
-## Client messages from Excel
+## Client messages
 
-1. Fill in the Excel list, one row per group. The group name must match WhatsApp exactly. Save the file.
-2. Open the app, load the file, and choose or write a format. `{Client}` is replaced by that row's Client value.
-3. Fix any blocked rows in Excel and load the file again.
+1. In the app, choose **Client messages**. Choose **Type a new list**, or open your Excel file. The group name must match WhatsApp exactly.
+2. Edit the table directly. **Add group** adds a row and **Add detail** adds a column such as VAT No. Click a detail in step 2 to put it in the message: `{Client}` is replaced by that row's Client value.
+3. Fill in any blocked rows. **Save list to Excel** keeps a copy; edits in the app do not change your original file.
 4. Choose **Save send file**.
 5. Open WhatsApp Desktop, run `WhatsAppHelper.ahk`, and open the send file.
 6. Press **F8**. Check the group name and message, then press **F9** to send and open the next group. **F10** skips, **Esc** stops.
