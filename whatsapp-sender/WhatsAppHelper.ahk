@@ -15,10 +15,11 @@ WAIT_SEARCH := 500       ; after opening the search box (milliseconds)
 WAIT_RESULT := 1200      ; for the search results to load
 WAIT_CHAT   := 900       ; for the chat to open
 WAIT_PICTURE := 2500     ; for the picture preview to open
+WAIT_SENT_PICTURE := 3000 ; after sending pictures, before the next group
 WAIT_SEND   := 900       ; after sending, before the next group
 ; ---------------------------------------------------------------------------
 
-nextAt := 0, auto := false, skipNow := false, lastName := "", itemsRead := 0, readError := ""
+nextAt := 0, auto := false, skipNow := false, lastName := "", itemsRead := 0, readError := "", notFound := false
 pics := [], retry := false
 queue := [], pos := 0, pasted := false, busy := false, logPath := ""
 
@@ -31,7 +32,7 @@ ui.SetFont("s12 bold")
 lblGroup := ui.AddText("xm w360 r2", "")
 ui.SetFont("s10 norm")
 boxMsg := ui.AddEdit("xm w360 r9 ReadOnly", "")
-lblState := ui.AddText("xm w360 r3", "Open the file you saved from Group Message Desk.")
+lblState := ui.AddText("xm w360 r5", "Open the file you saved from Group Message Desk.")
 ui.AddText("xm w360", "F7 send all   F8 open, paste   F9 send   F10 skip   Esc stop")
 ui.AddText("xm w170", "Seconds between groups")
 boxDelay := ui.AddEdit("x+4 yp-3 w60 Number Limit3")
@@ -77,7 +78,7 @@ LoadQueue(path) {
     if FileExist(logPath)
         for line in StrSplit(FileRead(logPath, "UTF-8"), "`n", "`r") {
             f := StrSplit(line, A_Tab)
-            if f.Length >= 3
+            if f.Length >= 3 && (f[3] = "sent" || f[3] = "skipped")
                 done[f[2]] := true
         }
     total := 0, items := []
@@ -223,30 +224,26 @@ FindWhatsApp() {
     return 0
 }
 
-; Reads the text in the chat header, at the top of the WhatsApp window,
-; through Windows UI Automation (the same way a screen reader does).
-; The search box and the search results are lower down, so they are not counted.
-HeaderTexts(hwnd) {
+; Lists what WhatsApp shows on screen, through Windows UI Automation
+; (the same way a screen reader does). Positions are measured from the top of the window.
+ReadScreen(hwnd) {
     global itemsRead, readError
     static uia := 0, cond := 0, cache := 0
-    found := [], seen := Map(), itemsRead := 0, readError := ""
+    items := [], itemsRead := 0, readError := ""
     try {
         if !cache {
             uia := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
             ComCall(21, uia, "ptr*", &cond)                 ; every element
             ComCall(20, uia, "ptr*", &request := 0)         ; read these in one go:
-            for id in [30005, 30001, 30022]                 ; name, position, off screen
+            for id in [30005, 30001, 30022, 30003]   ; name, position, off screen, type
                 ComCall(3, request, "int", id)
             cache := request
         }
     } catch as e {
         readError := e.Message
-        return found
+        return items
     }
     WinGetPos(, &top, , , hwnd)
-    unit := DllCall("GetDpiForWindow", "ptr", hwnd, "uint") / 96
-    if !unit
-        unit := 1
     roots := [hwnd]
     try {
         for child in WinGetControlsHwnd(hwnd)   ; WhatsApp draws its page in an inner window
@@ -269,20 +266,16 @@ HeaderTexts(hwnd) {
                     box := Buffer(16, 0)
                     ComCall(75, item, "ptr", box)
                     y1 := NumGet(box, 4, "int"), y2 := NumGet(box, 12, "int")
-                    hidden := 0
+                    hidden := 0, type := 0
                     try ComCall(70, item, "int*", &hidden)
-                    middle := (y1 + y2) / 2 - top
-                    if !hidden && y2 > y1 && y2 - y1 < 80 * unit && middle > 25 * unit && middle < 88 * unit {
-                        ComCall(55, item, "ptr*", &b := 0)
-                        if b {
-                            text := Trim(StrGet(b, "UTF-16"))
-                            DllCall("oleaut32\SysFreeString", "ptr", b)
-                            if text != "" && !seen.Has(text)
-                                seen[text] := true, found.Push(text)
-                        }
-                    }
-                }
-                ObjRelease(item)
+                    try ComCall(53, item, "int*", &type)
+                    if !hidden && y2 > y1
+                        items.Push({name: ReadName(item), value: type = 50004 ? ReadValue(item) : ""
+                            , type: type, height: y2 - y1, y: (y1 + y2) / 2 - top, el: item})
+                    else
+                        ObjRelease(item)
+                } catch
+                    ObjRelease(item)
             }
         } catch as e
             readError := e.Message
@@ -291,7 +284,83 @@ HeaderTexts(hwnd) {
         if el
             ObjRelease(el)
     }
+    return items
+}
+
+ReadName(item) {
+    ComCall(55, item, "ptr*", &b := 0)
+    if !b
+        return ""
+    text := Trim(StrGet(b, "UTF-16"))
+    DllCall("oleaut32\SysFreeString", "ptr", b)
+    return text
+}
+
+; What has been typed in a text box
+ReadValue(item) {
+    data := Buffer(24, 0), text := ""
+    try {
+        ComCall(10, item, "int", 30045, "ptr", data)
+        if NumGet(data, 0, "ushort") = 8 && NumGet(data, 8, "ptr")
+            text := Trim(StrGet(NumGet(data, 8, "ptr"), "UTF-16"))
+        DllCall("oleaut32\VariantClear", "ptr", data)
+    }
+    return text
+}
+
+FreeItems(items) {
+    for item in items
+        ObjRelease(item.el)
+}
+
+Unit(hwnd) {
+    dpi := DllCall("GetDpiForWindow", "ptr", hwnd, "uint")
+    return dpi ? dpi / 96 : 1
+}
+
+; Text in the chat header. The search box and results are lower down, so they are not counted.
+HeaderTexts(hwnd) {
+    u := Unit(hwnd), found := [], seen := Map(), items := ReadScreen(hwnd)
+    best := FindSearchBox(items, u)
+    for item in items
+        if item.name != "" && !(best && Abs(item.y - best.y) <= best.height / 2) && item.height < 80 * u && item.y > 25 * u && item.y < 88 * u && !seen.Has(item.name)
+            seen[item.name] := true, found.Push(item.name)
+    FreeItems(items)
     return found
+}
+
+; The search box is the highest text box in the window.
+FindSearchBox(items, u) {
+    best := 0
+    for item in items
+        if item.type = 50004 && item.y < 160 * u && (!best || item.y < best.y)
+            best := item
+    return best
+}
+
+FocusSearchBox(hwnd) {
+    items := ReadScreen(hwnd), ok := false
+    if best := FindSearchBox(items, Unit(hwnd))
+        try ok := ComCall(3, best.el) = 0
+    FreeItems(items)
+    return ok
+}
+
+; Where is the cursor? "search" = in the search box, or the search word is showing there.
+; "other" = somewhere else, such as the message box. "unknown" = no search box could be read.
+SearchState(hwnd, word := "") {
+    items := ReadScreen(hwnd), u := Unit(hwnd), state := "unknown"
+    if best := FindSearchBox(items, u) {
+        focused := 0
+        try ComCall(26, best.el, "int*", &focused)
+        state := focused ? "search" : "other"
+        if word != "" && !focused
+            for item in items
+                if Abs(item.y - best.y) <= best.height / 2 && (Plain(item.name) = Plain(word) || Plain(item.value) = Plain(word))
+                    state := "search"
+    }
+    FreeItems(items)
+    return state
 }
 
 Plain(s) {
@@ -303,7 +372,7 @@ ChatMatches(hwnd, group) {
     global lastName
     ; the name must stand alone, so "Group A" does not pass for "Group AB"
     want := "(*UCP)(?<!\w)\Q" StrReplace(Plain(group), "\E", "") "\E(?!\w)"
-    ends := A_TickCount + 8000   ; WhatsApp can take a few seconds to answer the first time
+    ends := A_TickCount + 5000
     loop {
         lastName := ""
         for text in HeaderTexts(hwnd) {
@@ -343,13 +412,20 @@ AutoRun() {
         return
     auto := true, pasted := false, skipNow := false
     btnAuto.Text := "Pause (F7)"
-    sent := 0, reason := ""
+    sent := 0, reason := "", missed := "", missedCount := 0, inARow := 0
     while auto && queue.Length {
         Prepare()
         if !pasted {
             reason := lblState.Text
-            break
+            if !auto || !notFound || inARow >= 2   ; three in a row means something else is wrong
+                break
+            inARow++, missedCount++
+            missed .= (missed = "" ? "" : ", ") queue[pos].group
+            WriteLog("not found")
+            Advance()
+            continue
         }
+        inARow := 0
         ends := A_TickCount + ReviewTime()
         while auto && !skipNow && A_TickCount < ends {
             lblWait.Text := "Sending in " Ceil((ends - A_TickCount) / 1000) " s"
@@ -381,7 +457,7 @@ AutoRun() {
         Send("{Enter}")
         WriteLog("sent")
         sent++
-        Sleep(WAIT_SEND)
+        Sleep(pics.Length ? WAIT_SENT_PICTURE : WAIT_SEND)
         Advance()
     }
     auto := false
@@ -391,7 +467,7 @@ AutoRun() {
     if queue.Length
         Say(reason)
     else
-        Say("Finished. " sent " sent in this run. In the app, choose Read helper log and open:`n" logPath)
+        Say("Finished. " sent " sent" (missedCount ? ", " missedCount " NOT sent (group not found): " SubStr(missed, 1, 90) : "") ".`nIn the app, choose Read helper log and open:`n" logPath)
 }
 
 ReviewTime() {
@@ -441,24 +517,57 @@ Prepare() {
     busy := false
 }
 
+; When going one by one, you check the chat yourself, so an unreadable screen is allowed.
+SearchReady(state) {
+    return state = "search" || state = "unknown" && (!auto || !chkName.Value)
+}
+
 OpenAndPaste(item) {
+    global lastName, notFound := false
     hwnd := FindWhatsApp()
     if !hwnd || !Focus(hwnd) {
         Say("WhatsApp Desktop was not found. Open it, then press F8.")
         return false
     }
-    Say("Opening the group. Do not type.")
-    Send(SEARCH_KEYS)
-    Sleep(WAIT_SEARCH)
-    if !PasteText(hwnd, item.find)
-        return Lost()
-    Sleep(WAIT_RESULT)
-    if !WinActive(hwnd)
-        return Lost()
-    Send("{Enter}")
-    Sleep(WAIT_CHAT)
-    if auto && chkName.Value && !ChatMatches(hwnd, item.group) {
-        Say("Paused, nothing pasted. Expected: " item.group "`nWhatsApp shows: " SubStr(StrReplace(lastName, "`n", " "), 1, 90) "`nF7 retry, F10 skip.")
+    wasAuto := auto, tries := auto ? 3 : 1, opened := false
+    loop tries {
+        slower := 1 + (A_Index - 1) * 0.75
+        Say("Opening the group" (A_Index > 1 ? ", try " A_Index : "") ". Do not type.")
+        if A_Index = 1 || !FocusSearchBox(hwnd)
+            Send(SEARCH_KEYS)
+        Sleep(WAIT_SEARCH * slower)
+        if SearchState(hwnd) = "other" && FocusSearchBox(hwnd)
+            Sleep(300)
+        if !PasteText(hwnd, item.find)
+            return Lost()
+        Sleep(WAIT_RESULT * slower)
+        if !WinActive(hwnd)
+            return Lost()
+        if !SearchReady(SearchState(hwnd, item.find)) {   ; Enter here could send the search word to the wrong group
+            lastName := "(the search box did not open)"
+            if WinActive(hwnd)
+                Send("^a{Delete}")   ; take the search word out again
+            Sleep(1000)
+            continue
+        }
+        Send("{Enter}")
+        Sleep(WAIT_CHAT * slower)
+        if !wasAuto || !chkName.Value || ChatMatches(hwnd, item.group) {
+            opened := true
+            break
+        }
+        if !WinActive(hwnd)
+            return Lost()
+        if !auto
+            break
+    }
+    if wasAuto && !auto {
+        Say("Paused before sending to " item.group ". Press F7 to continue.")
+        return false
+    }
+    if !opened {
+        notFound := true
+        Say(auto ? "Nothing pasted. Expected: " item.group "`nWhatsApp shows: " SubStr(StrReplace(lastName, "`n", " "), 1, 90) : "The search box did not open. Press F8 to try again.")
         return false
     }
     if pics.Length {
@@ -503,7 +612,7 @@ SendCurrent() {
     Send("{Enter}")
     WriteLog("sent")
     StartDelay()
-    Sleep(WAIT_SEND)
+    Sleep(pics.Length ? WAIT_SENT_PICTURE : WAIT_SEND)
     more := Advance()
     busy := false
     if more

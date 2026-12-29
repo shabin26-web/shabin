@@ -31,7 +31,7 @@ If you stop part way, open the same send file again. Groups already sent or skip
 
 **Search keyword:** add a column named `Search keyword` to search WhatsApp with a short word instead of the full group name. Keep the group name in `Group`, as shown at the top of the chat. The code before it, such as `C001-`, can be left out. The app blocks a keyword that also matches another group in your list, but it cannot see groups outside the list.
 
-**Name check:** when sending the whole list, the helper reads the open chat's name from the top of the WhatsApp window and stops, with nothing pasted, if it does not match `Group`. If it stops on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
+**Name check:** when sending the whole list, the helper reads the open chat's name from the top of the WhatsApp window and pastes nothing if it does not match `Group`. It tries the search 3 times, then leaves that group and carries on. The groups it could not find are listed at the end; correct their names or keywords and save a new send file, or open the same file again to retry them. After 3 failed groups in a row it pauses. If it fails on every group even though the right chat is open, your WhatsApp does not give the name. You can untick the check, but then a wrong match will be sent without warning.
 
 **Delay:** each message shows for 2 to 3 seconds before it is sent, or before F9 unlocks when going one by one. Change it in the helper window.
 
@@ -39,7 +39,7 @@ Without the helper, use **Copy group name**, **Copy message** and **Mark sent** 
 
 ## Limits
 
-- "Sent" means F9 was pressed. It does not confirm delivery.
+- "Sent" means the helper pressed Enter. It does not confirm delivery.
 - WhatsApp search opens the first match, so similar group names can open the wrong chat. Always check the name.
 - If the search does not open, change `SEARCH_KEYS` at the top of the helper. If your PC is slow, raise the `WAIT_` values.
 - The list stays in the browser on your PC until you choose **Clear all data**. Send files and logs hold client details, so delete them when finished. The helper also saves pictures in a `.pictures` folder beside the send file.
